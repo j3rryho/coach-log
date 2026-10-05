@@ -90,3 +90,34 @@ export function stepList(steps) {
 export function section(title, ...children) {
   return h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', {}, title)), ...children);
 }
+
+const LAYERS = {
+  raw: ['Garmin 原始資料', '直接來自 MCP 快照，只做單位換算與排序'],
+  calc: ['程式計算', 'build.py 由原始資料計算（加總、配速、是否在目標內）'],
+  ai: ['AI 解讀', 'Claude Code 撰寫；每句引用依據，由 build.py 核對'],
+  inbody: ['InBody 原始資料', '直接來自 InBody MCP 快照'],
+};
+
+/** Small tag saying which layer a block comes from: raw data, program output, or AI interpretation. */
+export function layer(kind) {
+  const [label, title] = LAYERS[kind];
+  return h('span', { class: ['pill', 'layer', kind === 'inbody' ? 'raw' : kind], title }, label);
+}
+
+export function taggedSection(title, kinds, ...children) {
+  return h(
+    'section',
+    { class: 'section' },
+    h('div', { class: 'section-head' }, h('h2', {}, title), h('div', { class: 'tags' }, kinds.map(layer))),
+    ...children
+  );
+}
+
+/** One-line legend for the three layers, shown where they meet. */
+export function layerLegend() {
+  return h(
+    'p',
+    { class: 'note', style: 'display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center' },
+    ['raw', 'calc', 'ai'].map((k) => h('span', { style: 'display:inline-flex;gap:6px;align-items:center' }, layer(k), LAYERS[k][1]))
+  );
+}

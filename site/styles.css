@@ -21,6 +21,8 @@
   --series-2: #eb6834;
   --band: rgba(82, 81, 78, 0.09);
   --grid: #e7e5de;
+  --ai: #4a3aa7;
+  --ai-wash: rgba(74, 58, 167, 0.1);
   --radius: 14px;
   --font: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei',
     'Segoe UI', sans-serif;
@@ -50,6 +52,8 @@
     --series-2: #d95926;
     --band: rgba(195, 194, 183, 0.1);
     --grid: #2b2b28;
+    --ai: #a99ff0;
+    --ai-wash: rgba(144, 133, 233, 0.16);
   }
 }
 
@@ -916,4 +920,177 @@ tr.off-plan td {
   font-size: 11.5px;
   overflow-wrap: anywhere;
   min-width: 160px;
+}
+
+/* ── Data layers: raw / computed / AI ───────────────────────────────── */
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.layer {
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border: 1px solid transparent;
+}
+
+.layer.raw {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
+.layer.calc {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+
+.layer.ai {
+  background: var(--ai-wash);
+  color: var(--ai);
+}
+
+.section-head .tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.kind.computed,
+.kind.derived {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+.banner {
+  border: 1px solid var(--warn);
+  background: var(--warn-wash);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+/* ── Plan vs actual ──────────────────────────────────────────────────── */
+
+.cmp {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.cmp li {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px 16px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.cmp li:last-child {
+  border-bottom: 0;
+}
+
+@media (min-width: 720px) {
+  .cmp li {
+    grid-template-columns: 110px 1fr 1.4fr auto;
+    align-items: baseline;
+  }
+}
+
+.cmp .step-name {
+  font-weight: 600;
+}
+
+.cmp .lbl {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 6px;
+}
+
+@media (min-width: 720px) {
+  .cmp .lbl {
+    display: none;
+  }
+  .cmp li.head {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 719px) {
+  .cmp li.head {
+    display: none;
+  }
+}
+
+.cmp li.off-plan {
+  color: var(--muted);
+}
+
+/* ── Small multiples (body composition) ─────────────────────────────── */
+
+.multiples {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 760px) {
+  .multiples {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.mini h3 {
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+.mini .now {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.mini .now small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 2px;
+}
+
+/* ── Narrow screens: header in two rows, headings never break mid-word ─ */
+
+.brand,
+.nav a,
+.section-head h2 {
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .topbar-inner {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 8px;
+    padding-bottom: 6px;
+    row-gap: 4px;
+  }
+  .nav {
+    width: 100%;
+    margin-left: -12px;
+  }
+  .section-head {
+    flex-wrap: wrap;
+  }
 }

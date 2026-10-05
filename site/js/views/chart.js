@@ -158,3 +158,80 @@ export function lapChart(laps, { band = null, refs = [] } = {}) {
 function dot(cx, cy, color) {
   return s('circle', { cx, cy, r: 4.5, fill: color, stroke: 'var(--surface)', 'stroke-width': 2 });
 }
+
+/**
+ * One measure over dates (a single series, so no legend: the card title names it).
+ * Points are daily means; the tooltip shows how many scans were averaged.
+ */
+export function lineChart(points, { unit = '', digits = 1 } = {}) {
+  const host = h('div');
+  const tip = h('div', { class: 'tooltip', hidden: true });
+  const root = h('figure', { class: 'chart', style: 'margin:0' }, host, tip);
+  const height = 150;
+  const m = { top: 12, right: 10, bottom: 24, left: 38 };
+  let lastWidth = 0;
+  const fit = () => {
+    const width = Math.round(host.clientWidth);
+    if (width && width !== lastWidth) {
+      lastWidth = width;
+      draw(width);
+    }
+  };
+  new ResizeObserver(fit).observe(host);
+  setTimeout(fit, 0);
+
+  function draw(width) {
+    const days = points.map((p) => Date.parse(`${p.date}T00:00:00`));
+    const t0 = Math.min(...days);
+    const t1 = Math.max(...days);
+    const values = points.map((p) => p.value);
+    const pad = Math.max((Math.max(...values) - Math.min(...values)) * 0.25, 0.3);
+    const lo = Math.min(...values) - pad;
+    const hi = Math.max(...values) + pad;
+    const pw = width - m.left - m.right;
+    const ph = height - m.top - m.bottom;
+    const x = (t) => m.left + (t1 === t0 ? pw / 2 : ((t - t0) / (t1 - t0)) * pw);
+    const y = (v) => m.top + (1 - (v - lo) / (hi - lo)) * ph;
+    const svg = s('svg', { width, height, role: 'img', 'aria-label': '趨勢圖；數值見下方表格' });
+    for (const v of [lo + (hi - lo) * 0.2, (lo + hi) / 2, hi - (hi - lo) * 0.2]) {
+      svg.append(
+        s('line', { x1: m.left, x2: width - m.right, y1: y(v), y2: y(v), stroke: 'var(--grid)', 'stroke-width': 1 }),
+        s('text', { x: m.left - 6, y: y(v) + 4, 'text-anchor': 'end' }, v.toFixed(digits))
+      );
+    }
+    const first = points[0];
+    const last = points[points.length - 1];
+    svg.append(
+      s('text', { x: x(days[0]), y: height - 6, 'text-anchor': 'start' }, first.date.slice(5).replace('-', '/')),
+      s('text', { x: x(days[days.length - 1]), y: height - 6, 'text-anchor': 'end' }, last.date.slice(5).replace('-', '/')),
+      s('polyline', {
+        points: points.map((p, i) => `${x(days[i])},${y(p.value)}`).join(' '),
+        fill: 'none',
+        stroke: 'var(--series-1)',
+        'stroke-width': 2,
+        'stroke-linejoin': 'round',
+        'stroke-linecap': 'round',
+      })
+    );
+    points.forEach((p, i) => {
+      const show = () => {
+        clear(tip).append(
+          h('div', {}, h('b', {}, p.date)),
+          h('div', {}, `${p.value.toFixed(digits)} ${unit}`, p.scans > 1 ? `（${p.scans} 次量測平均）` : '')
+        );
+        tip.hidden = false;
+        tip.style.left = `${Math.min(Math.max(x(days[i]) - 70, 0), width - tip.offsetWidth)}px`;
+        tip.style.top = `${Math.max(y(p.value) - 64, 0)}px`;
+      };
+      const hide = () => {
+        tip.hidden = true;
+      };
+      svg.append(
+        dot(x(days[i]), y(p.value), 'var(--series-1)'),
+        s('circle', { cx: x(days[i]), cy: y(p.value), r: 14, fill: 'transparent', onpointerenter: show, onpointerdown: show, onpointerleave: hide })
+      );
+    });
+    clear(host).append(svg);
+  }
+  return root;
+}

@@ -1,16 +1,29 @@
 import { h } from '../dom.js';
-import { bpm, clock, dayLabel, garminLabel, km, pace, timeOfDay } from '../format.js';
-import { section, sourceNote } from './common.js';
+import { bpm, clock, dayLabel, garminLabel, km, pace, span, timeOfDay } from '../format.js';
+import { layer, layerLegend, sourceNote, taggedSection, targetText } from './common.js';
 import { insightTabs, sources } from './insight.js';
 import { lapChart } from './chart.js';
+
+const STEP_NAME = {
+  warmup: '熱身',
+  interval: '主課',
+  active: '主課',
+  rest: '休息',
+  recovery: '恢復',
+  cooldown: '緩和',
+};
 
 export function renderActivity(ctx, id) {
   const a = ctx.activities.get(id);
   if (!a) {
-    return { title: '找不到活動', node: h('div', {}, back(), h('h1', {}, '找不到這筆活動'), h('p', { class: 'muted' }, `活動 ${id} 不在目前的資料裡。`)) };
+    return {
+      title: '找不到活動',
+      node: h('div', {}, back(), h('h1', {}, '找不到這筆活動'), h('p', { class: 'muted' }, `活動 ${id} 不在目前的資料裡。`)),
+    };
   }
   const insight = a.insight ? ctx.insights.get(a.insight) : null;
   const detail = ctx.site.details[String(a.id)] ?? {};
+  const analysis = detail.analysis;
   return {
     title: a.name,
     node: h(
@@ -19,15 +32,18 @@ export function renderActivity(ctx, id) {
       back(),
       header(a, detail),
       stats(a),
+      insight || analysis?.workout ? layerLegend() : null,
       insight ? coachBlock(ctx, insight) : null,
-      detail.laps ? lapsBlock(ctx, detail, insight) : null,
+      planVsActual(ctx, a, detail),
+      analysis?.laps?.length ? lapsBlock(ctx, detail, insight) : null,
       insight ? insightBlock(ctx, insight) : noInsight(a),
       sourceNote(ctx, [a.src, detail.summary?.src, detail.weather?.src].filter(Boolean)),
-      h(
-        'p',
-        { class: 'note' },
-        h('a', { href: `https://connect.garmin.com/modern/activity/${a.id}`, target: '_blank', rel: 'noreferrer' }, '在 Garmin Connect 開啟這筆活動 ↗')
-      )
+      a.id < 900000000 &&
+        h(
+          'p',
+          { class: 'note' },
+          h('a', { href: `https://connect.garmin.com/modern/activity/${a.id}`, target: '_blank', rel: 'noreferrer' }, '在 Garmin Connect 開啟這筆活動 ↗')
+        )
     ),
   };
 }
@@ -51,7 +67,8 @@ function header(a, detail) {
       a.race && h('span', { class: 'pill warn' }, '比賽'),
       s?.training_effect_label && h('span', { class: 'pill' }, `${garminLabel(s.training_effect_label)} ${s.training_effect.toFixed(1)}`),
       s?.training_load && h('span', {}, `訓練負荷（Training Load）${Math.round(s.training_load)}`),
-      w && h('span', {}, `${w.temp_c}°C · 露點 ${w.dew_point_c}°C · 體感 ${w.feels_like_c}°C`)
+      s?.rpe && h('span', {}, `自覺強度（RPE）${s.rpe}/10`),
+      w && h('span', {}, `${w.temp_c}°C · 露點 ${w.dew_point_c}°C · 濕度 ${w.humidity}%`)
     )
   );
 }
@@ -81,29 +98,154 @@ function stats(a) {
 
 function coachBlock(ctx, insight) {
   const w = insight.workout;
-  return section(
+  return taggedSection(
     '這堂的 Coach 課表',
+    ['raw', 'ai'],
     h(
       'div',
       { class: 'card' },
       h('div', { class: 'eyebrow' }, `Garmin Coach · ${w.plan ?? ''}`),
-      h('div', { style: 'display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:4px 0 10px' },
+      h(
+        'div',
+        { style: 'display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:4px 0 10px' },
         h('h3', { style: 'font-size:20px' }, w.name),
-        w.description && h('span', { class: 'mono muted' }, w.description)),
-      h('ol', { class: 'steps' }, w.steps.map((step, i) => h('li', { class: 'step' }, h('span', { class: 'k' }, `步驟 ${i + 1}`), h('span', { class: 't' }, step.label)))),
+        w.description && h('span', { class: 'mono muted' }, w.description)
+      ),
+      h(
+        'ol',
+        { class: 'steps' },
+        w.steps.map((step, i) => h('li', { class: 'step' }, h('span', { class: 'k' }, `步驟 ${i + 1}`), h('span', { class: 't' }, step.label)))
+      ),
       h('p', { class: 'note' }, `課表來源：${w.source_label}`),
       sources(ctx, insight, w.evidence)
     ),
-    h('div', { class: 'callout', style: 'margin-top:16px' }, insight.summary.text, sources(ctx, insight, insight.summary.evidence))
+    h(
+      'div',
+      { class: 'callout', style: 'margin-top:16px' },
+      h('div', { style: 'margin-bottom:6px' }, layer('ai')),
+      insight.summary.text,
+      sources(ctx, insight, insight.summary.evidence)
+    )
+  );
+}
+
+function stepTarget(target) {
+  if (!target) return '不設目標';
+  if (target.type === 'pace') return targetText({ type: 'pace', fast_s_per_km: target.fast_s_per_km, slow_s_per_km: target.slow_s_per_km });
+  return targetText(target);
+}
+
+function actualText(step) {
+  const act = step.actual;
+  if (!act) return '沒有對應的圈（FIT 沒有這個步驟的紀錄）';
+  const parts = [];
+  parts.push(act.laps > 1 ? `${act.laps} 段 · 共 ${clock(act.time_s)}` : clock(act.time_s));
+  if (act.distance_m) parts.push(`${km(act.distance_m, 2)} km`);
+  if (act.pace_s_per_km && act.pace_s_per_km < 1200 && step.kind !== 'rest') {
+    parts.push(
+      act.laps > 1 && act.lap_pace_fastest !== act.lap_pace_slowest
+        ? `平均 ${pace(act.pace_s_per_km)} /km（${pace(act.lap_pace_fastest)}–${pace(act.lap_pace_slowest)}）`
+        : `${pace(act.pace_s_per_km)} /km`
+    );
+  }
+  if (act.avg_hr) {
+    parts.push(act.laps > 1 ? `心率 ${act.lap_avg_hr_min}–${act.lap_avg_hr_max}（各段平均）` : `心率 ${bpm(act.avg_hr)}`);
+  }
+  return parts.join(' · ');
+}
+
+function checkCell(step) {
+  const c = step.check;
+  if (!c) return h('span', { class: 'muted' }, '—');
+  const total = c.in_range + c.above + c.below;
+  const pace = step.planned.target?.type === 'pace';
+  const outside = [
+    c.above && `${c.above} 段${pace ? '比目標快' : '高於上限'}`,
+    c.below && `${c.below} 段${pace ? '比目標慢' : '低於下限'}`,
+  ].filter(Boolean);
+  return h(
+    'span',
+    { style: 'display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center' },
+    h('span', { class: ['pill', outside.length ? 'warn' : 'ok'] }, outside.length ? '偏離' : '符合'),
+    h('span', {}, `${c.in_range}/${total} 段在目標內${outside.length ? `；${outside.join('、')}` : ''}`)
+  );
+}
+
+function planVsActual(ctx, a, detail) {
+  const analysis = detail.analysis;
+  if (a.kind !== 'run') return null;
+  if (!analysis?.workout) {
+    return taggedSection(
+      '課表 vs 實際',
+      ['calc'],
+      h(
+        'div',
+        { class: 'card' },
+        h(
+          'p',
+          { style: 'margin:0' },
+          analysis ? '這筆活動不是從 Coach 課表啟動（FIT 裡沒有 workout 訊息），無法逐步對照。' : '這筆活動還沒有擷取 FIT 檔，無法逐步對照。'
+        ),
+        h('p', { class: 'note' }, '只有從手錶課表啟動的活動，FIT 才會內嵌課表步驟並在每一圈標記所屬步驟。')
+      )
+    );
+  }
+  const rows = analysis.steps
+    .filter((s) => s.kind !== 'repeat')
+    .map((step) =>
+      h(
+        'li',
+        {},
+        h('span', { class: 'step-name' }, STEP_NAME[step.kind] ?? step.kind, step.planned.repeat ? ` ×${step.planned.repeat}` : ''),
+        h(
+          'span',
+          {},
+          h('span', { class: 'lbl' }, '計畫'),
+          [step.planned.duration_s ? span(step.planned.duration_s) : '', stepTarget(step.planned.target)].filter(Boolean).join(' · ')
+        ),
+        h('span', {}, h('span', { class: 'lbl' }, '實際'), actualText(step)),
+        checkCell(step)
+      )
+    );
+  if (analysis.off_plan) {
+    rows.push(
+      h(
+        'li',
+        { class: 'off-plan' },
+        h('span', { class: 'step-name' }, '課表外'),
+        h('span', {}, h('span', { class: 'lbl' }, '計畫'), '—'),
+        h('span', {}, h('span', { class: 'lbl' }, '實際'), actualText({ actual: analysis.off_plan })),
+        h('span', { class: 'muted' }, '課表結束後')
+      )
+    );
+  }
+  return taggedSection(
+    '課表 vs 實際',
+    ['calc'],
+    h(
+      'ul',
+      { class: 'cmp' },
+      h('li', { class: 'head' }, h('span', {}, '步驟'), h('span', {}, '計畫'), h('span', {}, '實際'), h('span', {}, '檢查')),
+      rows
+    ),
+    h(
+      'p',
+      { class: 'note' },
+      `計畫取自 FIT 內嵌的課表「${analysis.workout.name}」；實際值由每圈資料加總。判定以每段平均值是否落在目標範圍內；10 秒衝刺的心率來不及反應，只看配速。`
+    ),
+    sourceNote(ctx, detail.analysis_src, '計算來源（FIT 檔）')
   );
 }
 
 function lapsBlock(ctx, detail, insight) {
-  const target = insight?.workout.steps.find((st) => st.target?.type === 'heart_rate')?.target;
+  const laps = detail.analysis.laps;
+  const hrSteps = (detail.analysis.steps ?? []).filter((s) => s.planned?.target?.type === 'hr');
+  const band = hrSteps.length === 1 ? hrSteps[0].planned.target : null;
   const refs = insight?.chart?.reference_lines ?? [];
-  return section(
+  return taggedSection(
     '每圈心率',
-    h('div', { class: 'card' }, lapChart(detail.laps, { band: target ? { low: target.low, high: target.high } : null, refs })),
+    ['raw'],
+    h('div', { class: 'card' }, lapChart(laps, { band, refs })),
     h(
       'div',
       { class: 'table-wrap', style: 'margin-top:12px' },
@@ -114,7 +256,7 @@ function lapsBlock(ctx, detail, insight) {
         h(
           'tbody',
           {},
-          detail.laps.map((lap) => {
+          laps.map((lap) => {
             const off = lap.workout_step === null || lap.workout_step === undefined;
             return h(
               'tr',
@@ -122,7 +264,7 @@ function lapsBlock(ctx, detail, insight) {
               h('td', {}, lap.n),
               h('td', {}, clock(lap.time_s)),
               h('td', {}, `${km(lap.distance_m, 2)} km`),
-              h('td', {}, pace(lap.pace_s_per_km)),
+              h('td', {}, lap.pace_s_per_km && lap.pace_s_per_km < 1200 ? pace(lap.pace_s_per_km) : '—'),
               h('td', {}, bpm(lap.avg_hr)),
               h('td', {}, bpm(lap.max_hr)),
               h('td', {}, off ? '課表外' : `步驟 ${lap.workout_step + 1}`)
@@ -131,17 +273,23 @@ function lapsBlock(ctx, detail, insight) {
         )
       )
     ),
-    sourceNote(ctx, detail.laps_src, '圈數來源（FIT 檔）'),
-    refs.length > 0 && h('p', { class: 'note' }, '「個人上限」是個人訓練規則，不是 Garmin 設定；依據見下方 AI 解說。')
+    sourceNote(ctx, detail.analysis_src, '圈數來源（FIT 檔）'),
+    refs.length > 0 && h('p', { class: 'note' }, '圖上的「個人上限」是個人訓練規則，不是 Garmin 設定；依據見下方 AI 解說。')
   );
 }
 
 function insightBlock(ctx, insight) {
   const g = insight.generated;
-  return section(
+  return taggedSection(
     'AI 解說',
-    h('p', { class: 'note', style: 'margin-top:-6px' }, `${g.by} · ${g.at.replace('T', ' ')} · ${insight.evidence.length} 筆依據都已比對原始快照`),
+    ['ai'],
+    h('p', { class: 'note', style: 'margin-top:-6px' }, `${g.by} · ${g.at.replace('T', ' ')} · ${insight.evidence.length} 筆依據都已由 build.py 比對`),
     g.note && h('p', { class: 'note' }, g.note),
+    h(
+      'p',
+      { class: 'note' },
+      'AI 可以說明「可能的訓練目的」，但 Garmin 不公開排課理由；凡是推論都會寫明。'
+    ),
     insightTabs(ctx, insight),
     h('p', { class: 'note' }, g.method)
   );
@@ -149,8 +297,9 @@ function insightBlock(ctx, insight) {
 
 function noInsight(a) {
   if (a.kind !== 'run') return null;
-  return section(
+  return taggedSection(
     'AI 解說',
+    ['ai'],
     h(
       'div',
       { class: 'card' },

@@ -18,8 +18,10 @@ const FIELD_STATUS = {
 };
 
 const KIND = {
-  garmin: 'Garmin',
-  derived: '推算',
+  garmin: 'Garmin 原始',
+  inbody: 'InBody 原始',
+  computed: '程式計算',
+  derived: '程式重算',
   context: '個人背景',
 };
 
@@ -31,7 +33,7 @@ function valueText(ev) {
 }
 
 function evidenceRow(ctx, insight, ev) {
-  const src = ev.kind === 'garmin' ? ctx.sources.get(ev.snapshot) : null;
+  const src = ev.kind === 'garmin' || ev.kind === 'inbody' ? ctx.sources.get(ev.snapshot) : null;
   const byId = (id) => insight.evidence.find((e) => e.id === id);
   return h(
     'li',
@@ -44,6 +46,7 @@ function evidenceRow(ctx, insight, ev) {
       src && h('span', { class: 'mono' }, `${src.tool}(${formatArgs(src.args)}) → ${ev.path}`),
       ev.kind === 'derived' &&
         h('span', { class: 'mono' }, `${ev.calc} ← ${ev.from.map((id) => `${id}=${byId(id)?.value}`).join(', ')}`),
+      ev.kind === 'computed' && h('span', { class: 'mono' }, `build.py 分析 activity ${ev.activity_id} → ${ev.path}`),
       ev.kind === 'context' && h('span', {}, ev.source)
     ),
     src &&

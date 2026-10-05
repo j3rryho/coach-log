@@ -13,7 +13,7 @@ import {
   todayIso,
   weekday,
 } from '../format.js';
-import { sourceNote } from './common.js';
+import { layer, sourceNote, taggedSection } from './common.js';
 
 const FILTERS = [
   ['all', '全部'],
@@ -26,8 +26,13 @@ export function renderHome(ctx) {
   const today = todayIso();
   return {
     title: '',
-    node: h('div', {}, hero(ctx, today), week(ctx, today), log(ctx)),
+    node: h('div', {}, demoBanner(ctx), hero(ctx, today), week(ctx, today), weekly(ctx), log(ctx)),
   };
+}
+
+function demoBanner(ctx) {
+  if (ctx.site.dataset.kind !== 'demo') return null;
+  return h('div', { class: 'banner', role: 'note' }, '目前顯示的是示範資料：合成、去識別化，不是真實訓練紀錄。真實資料只在本機建置（python3 build.py）。');
 }
 
 // ── Today + race ───────────────────────────────────────────────────────
@@ -50,9 +55,10 @@ function todayCard(ctx, today) {
       h('p', { class: 'muted' }, `Coach 排課代碼 ${day.workout_type}`));
   }
   const detail = day.detail;
+  const done = ctx.site.activities.find((a) => a.date === day.date && a.kind === 'run');
   return h(
     'a',
-    { class: 'card today', href: `#/plan/${day.date}` },
+    { class: 'card today', href: done ? `#/activity/${done.id}` : `#/plan/${day.date}` },
     h('div', { class: 'eyebrow' }, `${eyebrow} · Garmin Coach`),
     h('h1', {}, day.name),
     detail?.description && h('div', { class: 'desc' }, detail.description),
@@ -63,7 +69,10 @@ function todayCard(ctx, today) {
       detail && h('span', {}, '預估訓練效果 ', h('b', {}, `${garminLabel(detail.training_effect_label)} ${detail.estimated_training_effect}`)),
       h('span', { class: 'mono' }, day.workout_type)
     ),
-    h('p', { class: 'note' }, '看課表步驟 →')
+    done
+      ? h('p', { class: 'note' }, h('span', { class: 'pill ok' }, '已完成'), ` ${done.name} · ${km(done.distance_m, 2)} km · 看課表 vs 實際 →`)
+      : h('p', { class: 'note' }, '看課表步驟 →'),
+    h('p', { class: 'note' }, `課表擷取於 ${stamp(ctx.site.plan.captured_at)}；Coach 每天會重排，之後可能已變動。`)
   );
 }
 
@@ -139,6 +148,48 @@ function week(ctx, today) {
   );
 }
 
+// ── Weekly summary (computed) ──────────────────────────────────────────
+
+function weekly(ctx) {
+  const weeks = ctx.site.weeks ?? [];
+  if (!weeks.length) return null;
+  const end = (monday) => {
+    const d = new Date(`${monday}T00:00:00`);
+    d.setDate(d.getDate() + 6);
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  };
+  return taggedSection(
+    '每週摘要',
+    ['calc'],
+    h(
+      'div',
+      { class: 'table-wrap' },
+      h(
+        'table',
+        {},
+        h('thead', {}, h('tr', {}, ['週', '跑步', '距離', '時間', '最長', '重訓'].map((t) => h('th', { scope: 'col' }, t)))),
+        h(
+          'tbody',
+          {},
+          weeks.map((w) =>
+            h(
+              'tr',
+              {},
+              h('td', {}, `${Number(w.week_start.slice(5, 7))}/${Number(w.week_start.slice(8))}–${end(w.week_start)}`),
+              h('td', {}, `${w.run_count} 次`),
+              h('td', {}, `${km(w.run_distance_m)} km`),
+              h('td', {}, clock(w.run_time_s)),
+              h('td', {}, w.longest_run_m ? `${km(w.longest_run_m)} km` : '—'),
+              h('td', {}, w.strength_count ? `${w.strength_count} 次 · ${clock(w.strength_time_s)}` : '—')
+            )
+          )
+        )
+      )
+    ),
+    h('p', { class: 'note' }, '由活動清單加總（週一到週日）；本週可能還沒結束。跑步含田徑場與跑步機；通勤單車不列入。')
+  );
+}
+
 // ── Training log ───────────────────────────────────────────────────────
 
 function log(ctx) {
@@ -153,12 +204,16 @@ function log(ctx) {
     clear(list).append(...logDays(ctx));
   };
   draw();
-  const head = h('div', { class: 'section-head' }, h('h2', {}, '訓練日誌'), chips);
+  const head = h('div', { class: 'section-head' }, h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('h2', {}, '訓練日誌'), layer('raw')), chips);
   return h('section', { class: 'section' }, head, list,
     sourceNote(ctx, [...new Set(ctx.site.activities.map((a) => a.src))], '活動清單來源'));
 }
 
 function logDays(ctx) {
+  if (!ctx.site.activities.length) {
+    return [h('div', { class: 'card' }, h('p', { style: 'margin:0' }, '還沒有任何活動資料。'),
+      h('p', { class: 'note' }, '用 Garmin MCP 擷取 get_activities_by_date 後重新執行 python3 build.py；或用 --dataset demo 看示範資料。'))];
+  }
   const shown = ctx.site.activities.filter((a) => filter === 'all' || a.kind === filter);
   if (!shown.length) return [h('p', { class: 'muted' }, '這個篩選條件下沒有活動。')];
   const byDate = new Map();
@@ -189,6 +244,7 @@ function entry(ctx, a) {
       { class: 'side' },
       insight && h('span', { class: 'pill accent' }, 'AI 解說'),
       insight && h('span', { class: 'pill' }, `課表 ${insight.workout.name}`),
+      !insight && a.has_analysis && h('span', { class: 'pill' }, '可逐步對照'),
       a.race && h('span', { class: 'pill warn' }, '比賽')
     )
   );
