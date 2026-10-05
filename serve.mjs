@@ -29,4 +29,13 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('not found');
   }
-}).listen(port, '127.0.0.1', () => console.log(`Coach Log → http://localhost:${port}`));
+})
+  .on('error', (error) => {
+    if (error.code !== 'EADDRINUSE') throw error;
+    // Usually another serve.mjs (e.g. the editor's preview) already serving the same site/,
+    // which reads files on every request, so a fresh build.py output is already live there.
+    console.error(`Port ${port} 已被佔用：可能已有伺服器在執行，直接開 http://localhost:${port} 即可。`);
+    console.error(`要另開一個：node serve.mjs ${port + 1}`);
+    process.exit(1);
+  })
+  .listen(port, '127.0.0.1', () => console.log(`Coach Log → http://localhost:${port}`));

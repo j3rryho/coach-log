@@ -31,6 +31,7 @@
 | 手機版頁首 | `site/styles.css` | 560 px 以下改兩列，避免「日誌」直排斷行 | 375 px 檢查 |
 | 10/4 解說的 created_date 說明 | `data/real/insights/2026-10-04-base.json` | 原寫「排定日期加固定時間」不正確；改為「時間是 Coach 重排的當下」，並引用 10/5 晚上的快照 | build.py 97 筆依據通過 |
 | README | `README.md` | 更新為現況（資料集、測試、簡報、隱私）；保留原本的章節 | — |
+| 預覽伺服器 | `serve.mjs` | 埠號被佔用時改印中文提示（多半是預覽窗格已在同一埠服務同一份 site/），不再丟出堆疊 | 手動：8123 佔用時顯示提示並結束；8125 正常啟動回 200 |
 | .gitignore | `.gitignore`、`presentation/.gitignore` | 真實資料、site.json、截圖、pptx 不進 git | `git status` |
 
 ### 刪除
