@@ -1,0 +1,12 @@
+{
+  "name": "coach-log-presentation",
+  "private": true,
+  "description": "Builds presentation/2026-10-08-project-demo.pptx (node build_deck.js) and its screenshots (node capture.mjs)",
+  "scripts": {
+    "shots": "node capture.mjs",
+    "deck": "node build_deck.js"
+  },
+  "dependencies": {
+    "pptxgenjs": "^4.0.1"
+  }
+}

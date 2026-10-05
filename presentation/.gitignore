@@ -1,0 +1,4 @@
+# Built from real data (screenshots show personal training and body-composition data).
+images/
+*.pptx
+node_modules/

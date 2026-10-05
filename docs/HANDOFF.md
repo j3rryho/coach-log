@@ -1,26 +1,75 @@
 # 交接（HANDOFF）
 
-最後更新：2026-10-05 23:45（+08:00）· 階段 0：盤點完成，開始實作
+最後更新：2026-10-06 07:50（+08:00）· 階段 3：網站與簡報 P0 完成，文件已整理
 
-- 專案位置：`~/Downloads/coach-log`
-- 分支：`feat/gae265-demo`（從 `main` 的 `ed0466e` 開出）
-- 相關但不屬於本專案：`~/Downloads/running_page`（branch `mvp/coach-insights`，未提交，**不要動**，是 10/5 上午的 running_page 版 MVP）
+- **專案位置**：`~/Downloads/coach-log`（macOS，使用者 se-iauho）
+- **分支**：`feat/gae265-demo`（從 `main` 的 `ed0466e` 開出；**未合併、未推送，沒有 remote**）
+- **Commits**（`git log --oneline main..feat/gae265-demo`）：`77f0458` 計算層／示範資料／測試 → `354d8b2` 網站功能 → 本次的簡報與文件 commit
+- **相關但不屬於本專案**：`~/Downloads/running_page`（branch `mvp/coach-insights`，未提交）。10/5 上午的 running_page 版 MVP，已被本專案取代，**不要動、不要刪**，除非使用者要求。
 
 ## 狀態
 
-| 項目 | 狀態 |
-|---|---|
-| 基準 MVP（10/4 Base 解說、首頁、活動頁、課表頁、來源頁） | 已完成（10/5 中午），已提交 `ed0466e` |
-| 資料分 real／demo、程式計算逐步對照、測試 | 進行中 |
-| 10/5 Sprint 課前＋課後解說 | 未開始（快照已擷取） |
-| InBody、每週摘要 | 未開始 |
-| 簡報與講稿 | 未開始 |
+| 項目 | 狀態 | 備註 |
+|---|---|---|
+| 首頁：今天課表、目標賽倒數、本週課表、每週摘要、訓練日誌 | 完成 | 「今天」依瀏覽器日期；課表是最近一次快照（10/5 23:34） |
+| 活動頁：課表 vs 實際（程式計算）、每圈心率圖＋表、AI 解說三分頁、依據抽屜 | 完成 | 只有從課表啟動、且有 FIT 快照的活動能逐步對照（目前 10/4、10/5） |
+| 課表頁、身體組成（InBody）、資料來源頁 | 完成 | |
+| 真實／示範資料切換與標示；載入、空資料、錯誤狀態 | 完成 | 空資料集與缺少 site.json 都在瀏覽器檢查過 |
+| AI 解說：10/4 Base、10/5 Sprint | 完成 | 97＋68 筆依據通過 build.py |
+| 簡報 12 頁＋講稿 | 完成 | `presentation/2026-10-08-project-demo.pptx`、`presentation/speaker-notes.md` |
+| 每天自動擷取課表快照 | 未開始 | 目前全靠在 Claude Code 對話中手動擷取 |
+| 跑前就產生的課表解說 | 未開始 | 10/5 Sprint 的「課表解說」只用跑前快照，但文字是跑完才寫的（網站與簡報都有寫明） |
+| RPE／疲勞感／訓練筆記 | 未開始 | |
+| 部署 | 受阻（需使用者決定） | 涉及對外公開與健康資料；不可自行部署 |
 
-## 已驗證（2026-10-05 23:3x）
+## 啟動與測試
 
-- garmin_mcp：`get_garmin_coach_workouts` 只回當週視窗；跑完後 Coach 重排並換 UUID，當天課表的 `completed` 仍為 false。`get_workout_by_id` 有完整步驟。活動 FIT 內嵌 workout／workout_step，lap 有 `wkt_step_index`。
-- inbody MCP：`get_scan_count`（80）、`list_scans`（摘要欄位，值為字串）、`get_scan`（H20N 的 ICW／ECW／蛋白質／分節欄位全為 0）。`get_profile` 刻意未呼叫（含姓名、email，非必要）。
+```bash
+cd ~/Downloads/coach-log
+python3 build.py                        # 真實資料（data/real/，只在這台電腦）
+python3 build.py --dataset demo         # 示範資料（repo 內）
+python3 -m unittest discover -s tests   # 17 項
+node serve.mjs 8123                     # 或 python3 -m http.server 8123 --directory site
+# 簡報
+cd presentation && npm install && node capture.mjs && node build_deck.js
+```
 
-## 未提交變更
+## 最近測試結果（2026-10-06 早上）
 
-真實資料在 `data/`（gitignored），不要提交。
+- `python3 -m unittest discover -s tests`：17 項通過（含真實資料整合測試）。
+- `python3 build.py`：真實資料 37 筆活動、7 天課表、2 份解說、32 份快照，全部依據通過。
+- 瀏覽器（桌面 1024 px、手機 375 px）：首頁、兩筆活動頁、一般活動頁、課表頁、身體組成、資料來源都沒有橫向捲動；示範資料、空資料集、缺少 site.json 三種狀態都檢查過。
+- 簡報：pptx 技能的 `validate.py` 通過；用 PowerPoint 匯出 PDF、Swift／PDFKit 轉圖，12 頁逐頁目視檢查並修正（斷行、架構圖箭頭、版面空白）。
+
+## 已知問題與未驗證事項
+
+- 首頁「今天」用瀏覽器日期，課表卻是 10/5 23:34 的快照；10/8 當天要先重新擷取，否則顯示的是舊版本（網站會標擷取時間）。
+- 10/5 Sprint：計畫 7 段休息，FIT 只有 6 段，原因未驗證。
+- FIT `zones_target` 仍記錄 Max HR 190／%Max（10/4、10/5 都是），與 Connect 區間下限不一致；原因未驗證，錶上 Running 區間可能沒改到。
+- 簡報字型設為 Microsoft JhengHei；在沒有這套字型的電腦上會被替換，版面未在 Windows 驗證。
+- 截圖：首頁截圖擷取於 10/5 23:50，依據與 InBody 截圖擷取於 10/6 早上。
+- python-garminconnect 的能力未直接驗證（garmin_mcp 使用它；版本與欄位限制見 `docs/PLAN.md`）。
+- 參考網站：只實際檢查過 running_page，未研究其他公開範例。
+
+## 未提交變更與注意事項
+
+- **永遠不要提交**（.gitignore 已排除）：`data/real/`、`site/data/site.json`、`presentation/images/`、`presentation/*.pptx`、`presentation/node_modules/`。
+- `presentation/build_deck.js`、`speaker-notes.md` 含少量個人訓練數字（配速、心率、實驗室 VT2 155），已提交到本地 repo；若要公開 repo，先改寫或移除。
+- `site/data/site.json` 是「最後建置的那個資料集」。切到示範資料後記得再執行 `python3 build.py` 換回真實資料。
+
+## MCP 與環境設定（不含秘密）
+
+- Claude Code 需連上並登入：
+  - `garmin_mcp`（Taxuspt/garmin_mcp）：本專案用到 `get_garmin_coach_workouts`、`get_workout_by_id`、`get_activities_by_date`（activity_type 用 `running`、`fitness_equipment`；`strength_training` 會回 400）、`get_activity`、`get_activity_fit_messages`、`get_activity_weather`、`get_activity_hr_in_timezones`、`get_calendar_events`。**只讀**；不要呼叫任何 set／create／delete／schedule 工具。
+  - `inbody`（rwestergren/inbody-api-mcp）：`list_scans`、`get_scan`、`get_scan_count`；`get_profile` 含姓名與 email，刻意不呼叫。
+- MCP 回應過大時 Claude Code 會存到 `~/.claude/projects/.../tool-results/*.txt`，把它複製進 `data/real/raw/<日>/`（capture 記為 `mcp_result_file`）。
+- 讀取 Claude Code 的 MCP 設定檔被權限擋下（credential exploration），所以沒有「腳本直接啟動 MCP」的做法；快照只能在對話中擷取。
+- 預覽：桌面 App 的預覽設定在 `~/Downloads/.claude/launch.json`（名稱 `coach-log`，用 `node serve.mjs 8123`）。App 啟動的 `/usr/bin/python3` 讀不到 Downloads。
+- 系統 `python3` 是 3.9.6：`build.py` 不要用 3.10+ 語法。
+- 簡報檢查：沒有 LibreOffice。PowerPoint 匯出要存到它的沙盒資料夾 `~/Library/Containers/com.microsoft.Powerpoint/Data/`，存到其他位置會卡在權限對話框。
+
+## 下一位 AI 最適合先做的 3 件事
+
+1. **10/8 簡報前更新資料**：擷取當週 Coach 課表與 10/6、10/7 的活動（若有）→ 寫入 `data/real/raw/<日>/manifest.json` → `python3 build.py` → `node presentation/capture.mjs` → `node presentation/build_deck.js`，並用 PowerPoint 匯出 PDF 檢查。
+2. **為 10/8 Tempo 寫跑前的課表解說**（在跑步前完成），之後補訓後回顧；這是第一次真正「課前產生」的解說。
+3. **把擷取流程做成檢查清單或小工具**：例如 `scripts/add_snapshot.py` 自動算 sha256 並更新 manifest，減少手動錯誤。

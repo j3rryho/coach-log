@@ -4,6 +4,7 @@ import { span, pace, stamp } from '../format.js';
 const CAPTURE = {
   mcp_result_file: 'MCP 回應原檔',
   transcribed: 'MCP 回應轉存',
+  synthetic: '示範資料（合成）',
 };
 
 export function captureLabel(capture) {
@@ -31,7 +32,7 @@ export function sourceNote(ctx, refs, label = '來源') {
         src
           ? h(
               'a',
-              { href: '#/sources', title: `data/raw/${ref}\nsha256 ${src.sha256}` },
+              { href: '#/sources', title: `data/${ctx.site.dataset.kind}/raw/${ref}\nsha256 ${src.sha256}` },
               `${src.tool}(${formatArgs(src.args)}) · ${stamp(src.fetched_at)}`
             )
           : ref,

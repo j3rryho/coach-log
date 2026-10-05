@@ -53,7 +53,7 @@ function evidenceRow(ctx, insight, ev) {
       h(
         'div',
         { class: 'src' },
-        `data/raw/${ev.snapshot} · ${stamp(src.fetched_at)} · ${captureLabel(src.capture)} · sha256 ${src.sha256.slice(0, 12)}`
+        `data/${ctx.site.dataset.kind}/raw/${ev.snapshot} · ${stamp(src.fetched_at)} · ${captureLabel(src.capture)} · sha256 ${src.sha256.slice(0, 12)}`
       )
   );
 }
