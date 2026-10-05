@@ -1,0 +1,10 @@
+# Real personal data never goes into git (health data, device serials, full FIT messages).
+data/real/
+# legacy locations from the 10/5 MVP
+data/raw/
+data/insights/
+# generated from whichever dataset was built last
+site/data/site.json
+.DS_Store
+__pycache__/
+*.pyc
