@@ -4,7 +4,7 @@
 
 - **專案位置**：`~/Downloads/coach-log`（macOS，使用者 se-iauho）
 - **分支**：`feat/gae265-demo`（從 `main` 的 `ed0466e` 開出；**未合併、未推送，沒有 remote**）
-- **Commits**（`git log --oneline main..feat/gae265-demo`）：`77f0458` 計算層／示範資料／測試 → `354d8b2` 網站功能 → 本次的簡報與文件 commit
+- **Commits**（`git log --oneline main..feat/gae265-demo`）：`77f0458` 計算層／示範資料／測試 → `354d8b2` 網站功能 → `5e5fec3` 簡報、講稿與交接文件
 - **相關但不屬於本專案**：`~/Downloads/running_page`（branch `mvp/coach-insights`，未提交）。10/5 上午的 running_page 版 MVP，已被本專案取代，**不要動、不要刪**，除非使用者要求。
 
 ## 狀態
