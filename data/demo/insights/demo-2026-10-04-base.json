@@ -1,0 +1,256 @@
+{
+  "id": "demo-2026-10-04-base",
+  "language": "zh-TW",
+  "generated": {
+    "by": "示範資料（由 scripts/make_demo.py 產生）",
+    "at": "2026-10-05T07:30+08:00",
+    "method": "合成資料；數字取自 build.py 對示範 FIT 檔的計算。",
+    "note": "這是示範資料，不是真實訓練紀錄。"
+  },
+  "activity": {
+    "garmin_activity_id": 900000101,
+    "date": "2026-10-04",
+    "bind": {
+      "garmin_activity_id": "act_id"
+    },
+    "evidence": [
+      "act_id"
+    ]
+  },
+  "workout": {
+    "source": "fit_embedded",
+    "source_label": "示範 FIT 檔內嵌的課表",
+    "name": "Base",
+    "plan": "示範計畫（Half Marathon）",
+    "description": "135bpm",
+    "duration_s": 2400,
+    "bind": {
+      "name": "wkt_name",
+      "duration_s": "plan_time"
+    },
+    "steps": [
+      {
+        "label": "跑 40:00 · 心率 122–147 bpm",
+        "duration_s": 2400,
+        "bind": {
+          "duration_s": "plan_time"
+        },
+        "target": {
+          "type": "heart_rate",
+          "low": 122,
+          "high": 147,
+          "unit": "bpm",
+          "bind": {
+            "low": "hr_low",
+            "high": "hr_high"
+          }
+        },
+        "evidence": [
+          "plan_time",
+          "hr_low",
+          "hr_high"
+        ]
+      }
+    ],
+    "evidence": [
+      "wkt_name",
+      "plan_time"
+    ]
+  },
+  "summary": {
+    "text": "照表完成 40 分鐘 Base，課表段平均心率落在目標內；心率逐圈小幅上升。",
+    "evidence": [
+      "plan_time",
+      "act_time",
+      "act_hr",
+      "laps_in",
+      "drift"
+    ]
+  },
+  "briefing": {
+    "points": [
+      {
+        "text": "Base 是低強度有氧跑：只看心率，維持在 122–147 bpm。",
+        "evidence": [
+          "hr_low",
+          "hr_high"
+        ]
+      },
+      {
+        "text": "示範規則：輕鬆跑心率上限 140，比 Coach 上限低，要自己看錶。",
+        "evidence": [
+          "ctx_rule",
+          "hr_high"
+        ]
+      }
+    ]
+  },
+  "review": {
+    "metrics": [
+      {
+        "label": "時長",
+        "planned": "40:00",
+        "actual": "40:00",
+        "verdict": "ok",
+        "evidence": [
+          "plan_time",
+          "act_time"
+        ]
+      },
+      {
+        "label": "心率 vs Coach 目標",
+        "planned": "122–147 bpm",
+        "actual": "平均 135.7，7 圈都在範圍內",
+        "verdict": "ok",
+        "evidence": [
+          "act_hr",
+          "laps_in"
+        ]
+      }
+    ],
+    "points": [
+      {
+        "text": "心率從第 1 圈的 128 上升到第 7 圈的 138。",
+        "evidence": [
+          "first_hr",
+          "last_hr",
+          "drift"
+        ]
+      }
+    ],
+    "next": [
+      {
+        "text": "下次維持同樣配速，觀察心率上升是否變小。",
+        "evidence": [
+          "drift"
+        ]
+      }
+    ]
+  },
+  "chart": {
+    "reference_lines": [
+      {
+        "label": "示範上限",
+        "value": 140,
+        "bind": {
+          "value": "ctx_rule"
+        },
+        "evidence": [
+          "ctx_rule"
+        ]
+      }
+    ]
+  },
+  "field_check": [
+    {
+      "field": "課表內容",
+      "status": "ok",
+      "note": "示範 FIT 檔內嵌 1 個步驟與心率目標。",
+      "evidence": [
+        "wkt_name",
+        "plan_time"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "act_id",
+      "kind": "garmin",
+      "label": "活動 ID",
+      "snapshot": "demo-2026-10/get_activity.900000101.json",
+      "path": "id",
+      "value": 900000101
+    },
+    {
+      "id": "wkt_name",
+      "kind": "garmin",
+      "label": "FIT 課表名稱",
+      "snapshot": "demo-2026-10/get_activity_fit_messages.900000101.json",
+      "path": "messages[type=workout].fields[name=wkt_name].value",
+      "value": "Base"
+    },
+    {
+      "id": "plan_time",
+      "kind": "computed",
+      "label": "計畫時長（秒）",
+      "activity_id": 900000101,
+      "path": "steps[0].planned.duration_s",
+      "value": 2400.0
+    },
+    {
+      "id": "hr_low",
+      "kind": "computed",
+      "label": "目標心率下限",
+      "activity_id": 900000101,
+      "path": "steps[0].planned.target.low",
+      "value": 122
+    },
+    {
+      "id": "hr_high",
+      "kind": "computed",
+      "label": "目標心率上限",
+      "activity_id": 900000101,
+      "path": "steps[0].planned.target.high",
+      "value": 147
+    },
+    {
+      "id": "act_time",
+      "kind": "computed",
+      "label": "課表段實際時間（秒）",
+      "activity_id": 900000101,
+      "path": "steps[0].actual.time_s",
+      "value": 2400.0
+    },
+    {
+      "id": "act_hr",
+      "kind": "computed",
+      "label": "課表段平均心率（時間加權）",
+      "activity_id": 900000101,
+      "path": "steps[0].actual.avg_hr",
+      "value": 135.7
+    },
+    {
+      "id": "laps_in",
+      "kind": "computed",
+      "label": "平均心率落在目標內的圈數",
+      "activity_id": 900000101,
+      "path": "steps[0].check.in_range",
+      "value": 7
+    },
+    {
+      "id": "first_hr",
+      "kind": "computed",
+      "label": "第 1 圈平均心率",
+      "activity_id": 900000101,
+      "path": "laps[0].avg_hr",
+      "value": 128
+    },
+    {
+      "id": "last_hr",
+      "kind": "computed",
+      "label": "第 7 圈平均心率",
+      "activity_id": 900000101,
+      "path": "laps[6].avg_hr",
+      "value": 138
+    },
+    {
+      "id": "drift",
+      "kind": "derived",
+      "label": "心率上升（bpm）",
+      "from": [
+        "first_hr",
+        "last_hr"
+      ],
+      "calc": "last_hr - first_hr",
+      "value": 10
+    },
+    {
+      "id": "ctx_rule",
+      "kind": "context",
+      "label": "示範用的個人規則",
+      "value": 140,
+      "display": "輕鬆跑心率上限 140",
+      "source": "示範設定（合成資料）"
+    }
+  ]
+}

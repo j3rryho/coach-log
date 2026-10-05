@@ -1,0 +1,14 @@
+{
+  "events": [
+    {
+      "title": "示範城市半程馬拉松",
+      "date": "2026-12-20",
+      "is_race": true,
+      "primary_event": true,
+      "subscribed": true,
+      "distance_meters": 21097.5,
+      "goal_time_seconds": 5700.0,
+      "start_time_local": "07:00"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "status": "success",
+  "count": 6,
+  "scans": [
+    {
+      "datetime": "2026-09-24T07:30:00",
+      "weight_kg": "70.1",
+      "bmi": "23.7",
+      "percent_body_fat": "16.4",
+      "skeletal_muscle_mass_kg": "32.6",
+      "body_fat_mass_kg": "11.5",
+      "total_body_water_kg": "42.1",
+      "equipment": "H20N"
+    },
+    {
+      "datetime": "2026-09-24T07:30:00",
+      "weight_kg": "70.0",
+      "bmi": "23.7",
+      "percent_body_fat": "16.8",
+      "skeletal_muscle_mass_kg": "32.4",
+      "body_fat_mass_kg": "11.8",
+      "total_body_water_kg": "42.0",
+      "equipment": "H20N"
+    },
+    {
+      "datetime": "2026-09-10T07:30:00",
+      "weight_kg": "70.4",
+      "bmi": "23.8",
+      "percent_body_fat": "16.6",
+      "skeletal_muscle_mass_kg": "32.5",
+      "body_fat_mass_kg": "11.7",
+      "total_body_water_kg": "42.2",
+      "equipment": "H20N"
+    },
+    {
+      "datetime": "2026-08-27T07:30:00",
+      "weight_kg": "70.8",
+      "bmi": "23.9",
+      "percent_body_fat": "17.0",
+      "skeletal_muscle_mass_kg": "32.4",
+      "body_fat_mass_kg": "12.0",
+      "total_body_water_kg": "42.5",
+      "equipment": "H20N"
+    },
+    {
+      "datetime": "2026-08-13T07:30:00",
+      "weight_kg": "71.0",
+      "bmi": "24.0",
+      "percent_body_fat": "17.2",
+      "skeletal_muscle_mass_kg": "32.3",
+      "body_fat_mass_kg": "12.2",
+      "total_body_water_kg": "42.6",
+      "equipment": "H20N"
+    },
+    {
+      "datetime": "2026-07-30T07:30:00",
+      "weight_kg": "71.3",
+      "bmi": "24.1",
+      "percent_body_fat": "17.5",
+      "skeletal_muscle_mass_kg": "32.2",
+      "body_fat_mass_kg": "12.5",
+      "total_body_water_kg": "42.8",
+      "equipment": "H20N"
+    }
+  ]
+}

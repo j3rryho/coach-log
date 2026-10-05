@@ -1,0 +1,11 @@
+{
+  "id": 900000101,
+  "name": "示範 · Base",
+  "start_time_gmt": "2026-10-04T10:30:00.0",
+  "training_effect": 2.6,
+  "anaerobic_training_effect": 0.0,
+  "training_effect_label": "AEROBIC_BASE",
+  "training_load": 60.0,
+  "workout_rpe": 20,
+  "workout_feel": 75
+}

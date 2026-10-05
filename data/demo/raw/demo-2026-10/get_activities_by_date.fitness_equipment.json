@@ -1,0 +1,35 @@
+{
+  "count": 2,
+  "activities": [
+    {
+      "id": 900000120,
+      "name": "示範 · 重訓（下肢）",
+      "type": "strength_training",
+      "event_type": "uncategorized",
+      "start_time": "2026-10-02 18:00:00",
+      "distance_meters": 0.0,
+      "duration_seconds": 3000.0,
+      "calories": 0,
+      "avg_hr_bpm": 92,
+      "max_hr_bpm": 104,
+      "steps": 0,
+      "elevation_gain_meters": 3.0,
+      "elevation_loss_meters": 3.0
+    },
+    {
+      "id": 900000121,
+      "name": "示範 · 重訓（上肢）",
+      "type": "strength_training",
+      "event_type": "uncategorized",
+      "start_time": "2026-09-25 18:00:00",
+      "distance_meters": 0.0,
+      "duration_seconds": 3300.0,
+      "calories": 0,
+      "avg_hr_bpm": 88,
+      "max_hr_bpm": 100,
+      "steps": 0,
+      "elevation_gain_meters": 3.0,
+      "elevation_loss_meters": 3.0
+    }
+  ]
+}

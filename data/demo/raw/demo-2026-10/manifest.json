@@ -1,0 +1,146 @@
+{
+  "mcp_server": "demo（合成資料）",
+  "captured_by": "scripts/make_demo.py",
+  "files": [
+    {
+      "file": "get_workout_by_id.demo-wk-1.json",
+      "tool": "get_workout_by_id",
+      "args": {
+        "workout_id": "demo-wk-1"
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "e1601e744b46b4efa1e5b5ca3bfae185b226902cc56043a766443fce1d09e957"
+    },
+    {
+      "file": "get_workout_by_id.demo-wk-3.json",
+      "tool": "get_workout_by_id",
+      "args": {
+        "workout_id": "demo-wk-3"
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "7736f30998f9f2a0b4810f3c38d6635c6f96ea4e3c345b3b116e036e2d71c21e"
+    },
+    {
+      "file": "get_workout_by_id.demo-wk-5.json",
+      "tool": "get_workout_by_id",
+      "args": {
+        "workout_id": "demo-wk-5"
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "309209f2daaacadf62fa9a4023959937f47374290be1a9fadb8cd28b5c0f6570"
+    },
+    {
+      "file": "get_workout_by_id.demo-wk-7.json",
+      "tool": "get_workout_by_id",
+      "args": {
+        "workout_id": "demo-wk-7"
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "e30cadd13f76f40275b8e16fbe5d7efed9ef5ed68fccb51b293825a1138f9f9e"
+    },
+    {
+      "file": "get_garmin_coach_workouts.json",
+      "tool": "get_garmin_coach_workouts",
+      "args": {
+        "calendar_date": "2026-10-05"
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "88e8ec898ee66c76f5cbd57c76607e377da0352000be876569df610d4d284153"
+    },
+    {
+      "file": "get_activities_by_date.running.json",
+      "tool": "get_activities_by_date",
+      "args": {
+        "start_date": "2026-09-21",
+        "end_date": "2026-10-05",
+        "activity_type": "running"
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "f77ba958780d6535300f5b102e19ca5abe0ae1abc82b1ef00da8e3446f501ca4"
+    },
+    {
+      "file": "get_activities_by_date.fitness_equipment.json",
+      "tool": "get_activities_by_date",
+      "args": {
+        "start_date": "2026-09-21",
+        "end_date": "2026-10-05",
+        "activity_type": "fitness_equipment"
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "e80e41481dd02e03807f4e1e005ad2215d087c493ac74d0652d5e3571860b810"
+    },
+    {
+      "file": "get_activity_fit_messages.900000101.json",
+      "tool": "get_activity_fit_messages",
+      "args": {
+        "activity_id": 900000101,
+        "message_types": [
+          "workout",
+          "workout_step",
+          "lap"
+        ]
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "325513da641cd86866c0389b499996887e7d9342c9e772c9b6c3db5c73ac2e38"
+    },
+    {
+      "file": "get_activity.900000101.json",
+      "tool": "get_activity",
+      "args": {
+        "activity_id": 900000101
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "a234afe52efdcba438c0e628b0ae3011d59dfa8720af959ac7443f25e0b701b3"
+    },
+    {
+      "file": "get_activity_weather.900000101.json",
+      "tool": "get_activity_weather",
+      "args": {
+        "activity_id": 900000101
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "4c7efbbb9dbb78d13369957746fdadc0bd67b1e19f32f8a3e54ddba9c77ba012"
+    },
+    {
+      "file": "get_calendar_events.json",
+      "tool": "get_calendar_events",
+      "args": {
+        "start_date": "2026-10-05",
+        "end_date": "2026-12-31"
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "5e8976297de3af8c3e019746cd48d9b52465e503a407ff23bbacb933c01160fd"
+    },
+    {
+      "file": "inbody.list_scans.json",
+      "tool": "list_scans",
+      "args": {
+        "limit": 6
+      },
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "c5a120196448a23b9bd1b7cc786c15250cc39fce34a38eba989c611a115343cc",
+      "mcp_server": "inbody（示範）"
+    },
+    {
+      "file": "inbody.get_scan_count.json",
+      "tool": "get_scan_count",
+      "args": {},
+      "fetched_at": "2026-10-05T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "7c59c439d8c66113b991e14188ed376ff3caafa0b77ae52b8ff6dcef9c82da20",
+      "mcp_server": "inbody（示範）"
+    }
+  ]
+}
