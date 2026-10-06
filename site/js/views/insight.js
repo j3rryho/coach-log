@@ -231,7 +231,7 @@ export function snapshotInsightBlock(ctx, insight, current) {
     w?.steps?.length > 0 &&
       h('div', { style: 'margin-top:14px' },
         h('h3', { class: 'subhead' }, '課表（AI 整理的文字，數值已核對）'),
-        h('ol', { class: 'steps' }, w.steps.map((step) => h('li', { class: 'step' }, h('span', { class: 't' }, step.label), sources(ctx, insight, step.evidence))))),
+        h('ol', { class: 'steps' }, w.steps.map((step, i) => h('li', { class: 'step' }, h('span', { class: 'k' }, step.repeat ? `重複 ×${step.repeat}` : `步驟 ${i + 1}`), h('div', { class: 't' }, step.label, sources(ctx, insight, step.evidence)))))),
     h('h3', { class: 'subhead' }, '目的與解讀'),
     claims(ctx, insight, insight.briefing.points),
     insight.segments?.length > 0 &&

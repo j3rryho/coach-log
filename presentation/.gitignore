@@ -2,3 +2,6 @@
 images/
 *.pptx
 node_modules/
+*.pdf
+# previous deck, notes and screenshots (contain real data)
+archive/

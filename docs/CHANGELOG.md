@@ -17,6 +17,7 @@
 | 示範情境 | `scripts/make_demo.py`、`data/demo/dataset.json` | 三次擷取、UUID 變更、同日兩筆、未知類型、缺距離、課前解說；固定 as_of 可重現 | 測試與瀏覽器 |
 | 測試 | `tests/test_integration.py`（32 項） | 驗收清單逐項對應 | 49 項全部通過 |
 | 文件 | `docs/DELIVERY.md` | 網站、示範、簡報與驗收清單、隱私檢查 | — |
+| 簡報 PDF 備援、舊版保存 | `presentation/2026-10-08-project-demo.pdf`、`presentation/archive/`（都 gitignored） | 展示備案；舊 pptx／講稿／截圖可回復 | PowerPoint 匯出 |
 
 ### 修改
 
@@ -31,7 +32,11 @@
 | 10/4 解說加 `updated_at` | `data/real/insights/2026-10-04-base.json`（gitignored） | 10/5 23:48 修改時引用了 23:34 的快照；新檢查要求寫明 | build.py 通過 |
 | make_demo 原地更新 | `scripts/make_demo.py` | Documents 在 iCloud Drive，刪除後重建會產生「raw 2」衝突副本 | 重跑後沒有衝突資料夾 |
 | 舊測試 | `tests/test_build.py` | 解說數 1 → 2；課表改從 `workout_snapshots` 取；缺距離不計入加總 | 通過 |
-| .gitignore | `.gitignore` | `site/data/site.json` → `site/data/` | `git status` |
+| .gitignore | `.gitignore`、`presentation/.gitignore` | `site/data/site.json` → `site/data/`；新增 `*.pdf`、`archive/` | `git status` |
+| 簡報內容 | `presentation/build_deck.js`、`speaker-notes.md` | 12 頁改為：問題、流程、整合取捨、架構、五層與核對範圍、課前解說、課後對照、情境提醒、來源與限制、驗收、後續；明確區分真實實測／示範／未完成；講稿移除實驗室數值 | PDF 逐頁檢查 |
+| 截圖清單 | `presentation/capture.mjs` | 17 張新截圖；可擷取示範資料路由；可設定裁切留白；裁切避開比賽行事曆與活動名稱 | 逐張檢查 |
+| 手機版數值換行 | `site/styles.css`（`.stat`） | 長的 Coach 摘要（如 3x10:00@4:35/km）在 390 px 被截斷 | 截圖確認 |
+| 課前解說步驟排版 | `site/js/views/insight.js` | 步驟列缺少標籤欄，文字被擠成窄欄 | 截圖確認 |
 
 ### 移除／不移植
 
