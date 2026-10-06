@@ -397,6 +397,32 @@ class Trends(unittest.TestCase):
         self.assertEqual(day["training_s"], (42 + 14) * 60)
 
 
+class BodyComposition(unittest.TestCase):
+    def test_inbody_ranges_come_from_the_scan(self):
+        body = build.build(DEMO, "demo", log=QUIET)["body"]
+        self.assertTrue(body["detail_matches_latest"])
+        pbf = body["detail"]["metrics"]["percent_body_fat"]
+        self.assertEqual(pbf["range"], {"low": 10.0, "high": 20.0})
+        self.assertEqual(pbf["verdict"], "within")
+
+    def test_zero_ranges_are_dropped_and_verdicts_follow_the_value(self):
+        scan = {"datetime": "2026-01-01T07:00:00", "BCA": {"WT": "70", "BFM": "12", "FFM": "58"},
+                "MFA": {"WT_MIN": "0", "WT_MAX": "0", "BMI": "24", "BMI_MIN": "18.5", "BMI_MAX": "23", "PBF": "9", "PBF_MIN": "10", "PBF_MAX": "20"}}
+        d = build.inbody_detail(scan, "x")
+        self.assertIsNone(d["metrics"]["weight_kg"]["range"])       # 0–0 is "not provided", not a range
+        self.assertIsNone(d["metrics"]["weight_kg"]["verdict"])
+        self.assertEqual(d["metrics"]["bmi"]["verdict"], "above")
+        self.assertEqual(d["metrics"]["percent_body_fat"]["verdict"], "below")
+        self.assertEqual(d["composition"]["sum_check_kg"], 0.0)
+
+    def test_daily_min_max_bracket_the_mean(self):
+        body = build.build(DEMO, "demo", log=QUIET)["body"]
+        for d in body["daily"]:
+            self.assertLessEqual(d["percent_body_fat_min"], d["percent_body_fat"])
+            self.assertGreaterEqual(d["percent_body_fat_max"], d["percent_body_fat"])
+            self.assertEqual(len(d["times"]), d["scans"])
+
+
 class Outputs(unittest.TestCase):
     def test_real_and_demo_write_to_separate_files(self):
         self.assertNotEqual(build.default_out("real"), build.default_out("demo"))

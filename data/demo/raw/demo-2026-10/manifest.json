@@ -217,6 +217,17 @@
       "mcp_server": "inbody（示範）"
     },
     {
+      "file": "inbody.get_scan.latest.json",
+      "tool": "get_scan",
+      "args": {
+        "datetime": "latest"
+      },
+      "fetched_at": "2026-10-04T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "caf098b2440ad1cda751eaf11cc889b82c6a4a91c7e4b4e275ae596dbcc904f7",
+      "mcp_server": "inbody（示範）"
+    },
+    {
       "file": "inbody.get_scan_count.json",
       "tool": "get_scan_count",
       "args": {},

@@ -1,0 +1,44 @@
+{
+  "status": "success",
+  "scan": {
+    "datetime": "2026-09-24T07:30:00",
+    "summary": {
+      "datetime": "2026-09-24T07:30:00",
+      "weight_kg": "70.1",
+      "bmi": "23.7",
+      "percent_body_fat": "16.4",
+      "skeletal_muscle_mass_kg": "32.6",
+      "body_fat_mass_kg": "11.5",
+      "total_body_water_kg": "42.1",
+      "equipment": "H20N"
+    },
+    "BCA": {
+      "WT": "70.1",
+      "BFM": "11.5",
+      "FFM": "58.6",
+      "TBW": "42.1",
+      "ICW": "0",
+      "ECW": "0",
+      "PROTEIN": "0",
+      "MINERAL": "0",
+      "SLM": "0"
+    },
+    "MFA": {
+      "WT_MIN": "55",
+      "WT_MAX": "74",
+      "SMM": "32.6",
+      "SMM_MIN": "28",
+      "SMM_MAX": "34",
+      "PBFM_MIN": "7.5",
+      "PBFM_MAX": "15",
+      "PBF": "16.4",
+      "PBF_MIN": "10",
+      "PBF_MAX": "20",
+      "BMI": "23.7",
+      "BMI_MIN": "18.5",
+      "BMI_MAX": "23",
+      "WHR_MIN": "0",
+      "WHR_MAX": "0"
+    }
+  }
+}

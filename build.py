@@ -829,6 +829,50 @@ INBODY_FIELDS = {
 }
 
 
+# InBody result-sheet ranges (MFA block of get_scan): device-provided, based on height and sex
+INBODY_RANGES = {
+    "weight_kg": ("WT", "WT_MIN", "WT_MAX"),
+    "skeletal_muscle_mass_kg": ("SMM", "SMM_MIN", "SMM_MAX"),
+    "body_fat_mass_kg": ("BFM", "PBFM_MIN", "PBFM_MAX"),  # BFM value lives in BCA; its range in MFA
+    "percent_body_fat": ("PBF", "PBF_MIN", "PBF_MAX"),
+    "bmi": ("BMI", "BMI_MIN", "BMI_MAX"),
+}
+
+
+def _num(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number
+
+
+def inbody_detail(scan: dict, ref: str) -> dict:
+    """One full scan: values, InBody's own standard ranges, fat-free mass. A range of 0–0
+    means the device does not provide it; it is dropped, never shown as a range."""
+    bca, mfa = scan.get("BCA", {}), scan.get("MFA", {})
+    metrics = {}
+    for key, (field, lo, hi) in INBODY_RANGES.items():
+        value = _num(mfa.get(field)) if field in mfa else _num(bca.get(field))
+        low, high = _num(mfa.get(lo)), _num(mfa.get(hi))
+        rng = {"low": low, "high": high} if low is not None and high and high > low else None
+        verdict = None
+        if value is not None and rng:
+            verdict = "below" if value < low else "above" if value > high else "within"
+        metrics[key] = {"value": value, "range": rng, "verdict": verdict}
+    weight, fat, ffm = _num(bca.get("WT")), _num(bca.get("BFM")), _num(bca.get("FFM"))
+    return {
+        "datetime": scan.get("datetime"),
+        "equipment": (scan.get("summary") or {}).get("equipment"),
+        "metrics": metrics,
+        "composition": {"weight_kg": weight, "body_fat_mass_kg": fat, "fat_free_mass_kg": ffm,
+                        "skeletal_muscle_mass_kg": _num(mfa.get("SMM")), "total_body_water_kg": _num(bca.get("TBW")),
+                        # fat + fat-free should equal weight; reported so the page can show the rounding gap
+                        "sum_check_kg": round(fat + ffm - weight, 2) if None not in (weight, fat, ffm) else None},
+        "src": ref,
+    }
+
+
 def normalize_body(snaps: Snapshots):
     found = snaps.find("list_scans", server="inbody")
     if not found:
@@ -851,12 +895,18 @@ def normalize_body(snaps: Snapshots):
             values = [g[key] for g in group if g[key] is not None]
             entry[key] = round(sum(values) / len(values), 2) if values else None
             entry[f"{key}_spread"] = round(max(values) - min(values), 2) if len(values) > 1 else 0.0
+            entry[f"{key}_min"] = min(values) if values else None
+            entry[f"{key}_max"] = max(values) if values else None
+        entry["times"] = sorted(g["datetime"][11:16] for g in group)
         daily.append(entry)
     unavailable = []
+    detail = None
     full = snaps.find("get_scan", server="inbody")
     if full:
-        bca = snaps.doc(full[0]["ref"])["scan"].get("BCA", {})
+        scan = snaps.doc(full[0]["ref"])["scan"]
+        bca, mfa = scan.get("BCA", {}), scan.get("MFA", {})
         unavailable = [k for k in ("ICW", "ECW", "PROTEIN", "MINERAL", "SLM", "ICWRA", "ICWRL", "ICWLL") if bca.get(k) in ("0", 0)]
+        detail = inbody_detail(scan, full[0]["ref"])
     count = snaps.find("get_scan_count", server="inbody")
     return {
         "fields": INBODY_FIELDS,
@@ -866,6 +916,9 @@ def normalize_body(snaps: Snapshots):
         "max_same_day_spread": {k: max((d[f"{k}_spread"] for d in daily), default=0.0) for k in INBODY_FIELDS},
         "unavailable_fields": unavailable,
         "total_scans_in_account": snaps.doc(count[0]["ref"]).get("scan_count") if count else None,
+        "detail": detail,
+        # the full scan must be the same measurement as the latest list entry, or its ranges are not shown as "latest"
+        "detail_matches_latest": bool(detail and scans and (detail["datetime"] or "")[:16] == scans[0]["datetime"][:16]),
         "src": ref,
         "detail_src": full[0]["ref"] if full else None,
     }

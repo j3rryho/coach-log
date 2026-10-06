@@ -198,6 +198,14 @@ def files():
                                  {"start_date": "2026-09-08", "end_date": "2026-10-07", "days_with_data": 30,
                                   "period_avg_hrv_ms": round(sum(r["last_night_avg_hrv_ms"] for r in hrv) / 30, 1), "trend": hrv})
     out["inbody.list_scans.json"] = ("list_scans", {"limit": len(scans)}, W1, {"status": "success", "count": len(scans), "scans": scans})
+    latest = scans[0]
+    out["inbody.get_scan.latest.json"] = ("get_scan", {"datetime": "latest"}, W1, {"status": "success", "scan": {
+        "datetime": latest["datetime"], "summary": {**latest},
+        "BCA": {"WT": latest["weight_kg"], "BFM": latest["body_fat_mass_kg"], "FFM": str(round(70.1 - 11.5, 1)), "TBW": latest["total_body_water_kg"],
+                "ICW": "0", "ECW": "0", "PROTEIN": "0", "MINERAL": "0", "SLM": "0"},
+        "MFA": {"WT_MIN": "55", "WT_MAX": "74", "SMM": latest["skeletal_muscle_mass_kg"], "SMM_MIN": "28", "SMM_MAX": "34",
+                "PBFM_MIN": "7.5", "PBFM_MAX": "15", "PBF": latest["percent_body_fat"], "PBF_MIN": "10", "PBF_MAX": "20",
+                "BMI": latest["bmi"], "BMI_MIN": "18.5", "BMI_MAX": "23", "WHR_MIN": "0", "WHR_MAX": "0"}}})
     out["inbody.get_scan_count.json"] = ("get_scan_count", {}, W1, {"status": "success", "scan_count": len(scans)})
     return out
 

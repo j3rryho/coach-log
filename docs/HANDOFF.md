@@ -27,6 +27,7 @@
 | 網站：課表頁、首頁提醒、活動頁配對、來源與限制頁 | 完成 | 桌面＋375 px、鍵盤（分頁方向鍵）、空資料、載入失敗都在瀏覽器檢查 |
 | 簡報更新（pptx 12 頁＋講稿＋PDF） | 完成 | 舊版在 `presentation/archive/`；PowerPoint 匯出 PDF 逐頁檢查；pptx `validate.py` 未執行（無 lxml） |
 | 趨勢頁＋全部歷史活動＋HRV | 完成（10/6 晚上） | 1,481 筆活動（2024-11-13 起）、HRV 90 天；HRV 只並排呈現，不算相關 |
+| 身體組成頁圖形化（InBody 標準範圍、組成、誤差帶、時段） | 完成（10/6 深夜） | 標準範圍來自 get_scan，非醫療判斷 |
 | P1：行程衝突、本機 RPE／筆記、完整歷史快照檢視 | 未開始 | 歷史快照：課表頁已能看每一版 |
 | 部署 | 受阻（需使用者決定） | 涉及對外公開與健康資料；不可自行部署 |
 
@@ -34,7 +35,7 @@
 
 ```bash
 cd ~/Documents/Vibe-Coding/coach-log
-python3 -m unittest discover -s tests    # 55 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
+python3 -m unittest discover -s tests    # 58 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
 python3 build.py --dataset demo          # → site/data/demo/site.json（任何電腦都能跑）
 python3 build.py                         # → site/data/real/site.json（需要本機 data/real/）
 node serve.mjs 8123                      # http://localhost:8123 （真實）、http://localhost:8123/?data=demo （示範）

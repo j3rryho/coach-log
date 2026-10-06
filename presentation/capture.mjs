@@ -51,6 +51,12 @@ const SHOTS = [
   ['shot-trends-hrv', '#/trends', 'desktop', SEC('夜間 HRV')],
   ['shot-trends-weekday', '#/trends', 'desktop', SEC('星期幾的 HRV')],
   ['shot-trends-mobile', '#/trends', 'mobile', `return document.querySelector('main');`, 844],
+  ['shot-body-ranges', '#/body', 'desktop', SEC('最近一次')],
+  ['shot-body-composition', '#/body', 'desktop', SEC('體重')],
+  ['shot-body-trends', '#/body', 'desktop', SEC('趨勢')],
+  ['shot-body-change', '#/body', 'desktop', SEC('最近兩次')],
+  ['shot-body-timing', '#/body', 'desktop', SEC('量測時段')],
+  ['shot-body-mobile', '#/body', 'mobile', `return document.querySelector('main');`, 1400],
   ['shot-mobile-plan', '#/plan/2026-10-08', 'mobile', `return document.querySelector('main');`, 844],
 ];
 const VIEWPORTS = {
