@@ -1,0 +1,169 @@
+{
+  "id": "demo-2026-10-07-tempo-pre",
+  "language": "zh-TW",
+  "schema": 3,
+  "subject": {
+    "type": "workout_snapshot",
+    "snapshot_id": "ws-2026-10-07-20261007T0730-demowk3b"
+  },
+  "kind": "pre_run",
+  "generated": {
+    "by": "示範資料（由 scripts/make_demo.py 產生）",
+    "at": "2026-10-07T07:35+08:00",
+    "method": "合成資料；格式與真實的課前解說相同。",
+    "note": "示範用的課前解說，不是真實的跑前預測。"
+  },
+  "data_as_of": "2026-10-07T07:30+08:00",
+  "workout": {
+    "source": "coach_snapshot",
+    "source_label": "示範：10/7 07:30 擷取的課表",
+    "name": "Tempo",
+    "duration_s": 3000,
+    "bind": {
+      "name": "ws_name",
+      "duration_s": "ws_est"
+    },
+    "evidence": [
+      "ws_name",
+      "ws_uuid",
+      "ws_est"
+    ]
+  },
+  "summary": {
+    "text": "示範 Tempo：2 趟 10 分鐘、4:23–4:42/km，中間慢跑 3 分鐘。",
+    "evidence": [
+      "reps",
+      "int_time",
+      "int_fast",
+      "int_slow",
+      "rec_time"
+    ]
+  },
+  "briefing": {
+    "points": [
+      {
+        "text": "可能的目的（AI 推論）：在接近閾值的強度維持一段時間；分成 2 段比一次跑完容易完成。",
+        "evidence": [
+          "reps",
+          "int_time",
+          "ctx_demo"
+        ]
+      }
+    ]
+  },
+  "segments": [
+    {
+      "label": "主課 ×2",
+      "text": "每趟 10 分鐘、4:23–4:42/km；落在範圍內比追快端重要。",
+      "evidence": [
+        "reps",
+        "int_time",
+        "int_fast",
+        "int_slow"
+      ]
+    }
+  ],
+  "limits": [
+    {
+      "text": "這是合成的示範資料：沒有人真的要跑這堂課，也沒有天氣預報。",
+      "evidence": [
+        "ctx_demo"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ws_name",
+      "kind": "garmin",
+      "label": "課表名稱",
+      "snapshot": "demo-2026-10/get_garmin_coach_workouts.w3.json",
+      "path": "workouts[date=2026-10-07].name",
+      "value": "Tempo"
+    },
+    {
+      "id": "ws_uuid",
+      "kind": "garmin",
+      "label": "課表 UUID",
+      "snapshot": "demo-2026-10/get_garmin_coach_workouts.w3.json",
+      "path": "workouts[date=2026-10-07].workout_uuid",
+      "value": "demo-wk-3b"
+    },
+    {
+      "id": "ws_est",
+      "kind": "garmin",
+      "label": "預估時間（秒）",
+      "snapshot": "demo-2026-10/get_garmin_coach_workouts.w3.json",
+      "path": "workouts[date=2026-10-07].estimated_duration_seconds",
+      "value": 3000
+    },
+    {
+      "id": "reps",
+      "kind": "garmin",
+      "label": "重複次數",
+      "snapshot": "demo-2026-10/get_workout_by_id.demo-wk-3b.json",
+      "path": "segments[0].steps[order=4].repeat_count",
+      "value": 2
+    },
+    {
+      "id": "int_time",
+      "kind": "garmin",
+      "label": "每趟時間（秒）",
+      "snapshot": "demo-2026-10/get_workout_by_id.demo-wk-3b.json",
+      "path": "segments[0].steps[order=4].steps[order=2].end_condition_value",
+      "value": 600.0
+    },
+    {
+      "id": "int_low",
+      "kind": "garmin",
+      "label": "主課快端（m/s）",
+      "snapshot": "demo-2026-10/get_workout_by_id.demo-wk-3b.json",
+      "path": "segments[0].steps[order=4].steps[order=2].target_value_low",
+      "value": 3.8
+    },
+    {
+      "id": "int_high",
+      "kind": "garmin",
+      "label": "主課慢端（m/s）",
+      "snapshot": "demo-2026-10/get_workout_by_id.demo-wk-3b.json",
+      "path": "segments[0].steps[order=4].steps[order=2].target_value_high",
+      "value": 3.55
+    },
+    {
+      "id": "rec_time",
+      "kind": "garmin",
+      "label": "恢復時間（秒）",
+      "snapshot": "demo-2026-10/get_workout_by_id.demo-wk-3b.json",
+      "path": "segments[0].steps[order=4].steps[order=3].end_condition_value",
+      "value": 180.0
+    },
+    {
+      "id": "int_fast",
+      "kind": "derived",
+      "label": "主課快端配速（秒/km）",
+      "from": [
+        "int_low"
+      ],
+      "calc": "1000 / int_low",
+      "value": 263.16,
+      "display": "4:23/km"
+    },
+    {
+      "id": "int_slow",
+      "kind": "derived",
+      "label": "主課慢端配速（秒/km）",
+      "from": [
+        "int_high"
+      ],
+      "calc": "1000 / int_high",
+      "value": 281.69,
+      "display": "4:42/km"
+    },
+    {
+      "id": "ctx_demo",
+      "kind": "context",
+      "label": "資料性質",
+      "value": "合成",
+      "source": "scripts/make_demo.py（示範資料，不是真實跑前預測）"
+    }
+  ]
+}

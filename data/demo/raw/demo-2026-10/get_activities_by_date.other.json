@@ -1,0 +1,20 @@
+{
+  "count": 1,
+  "activities": [
+    {
+      "id": 900000130,
+      "name": "示範 · 類型未知的活動",
+      "type": "unknown_sport_x",
+      "event_type": "uncategorized",
+      "start_time": "2026-10-02 07:00:00",
+      "distance_meters": null,
+      "duration_seconds": 1500.0,
+      "calories": 0,
+      "avg_hr_bpm": 110,
+      "max_hr_bpm": 122,
+      "steps": 0,
+      "elevation_gain_meters": 3.0,
+      "elevation_loss_meters": 3.0
+    }
+  ]
+}

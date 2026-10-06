@@ -3,8 +3,8 @@ data/real/
 # legacy locations from the 10/5 MVP
 data/raw/
 data/insights/
-# generated from whichever dataset was built last
-site/data/site.json
 .DS_Store
 __pycache__/
 *.pyc
+# generated, one folder per dataset (site/data/real, site/data/demo)
+site/data/

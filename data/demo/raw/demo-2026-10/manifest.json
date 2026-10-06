@@ -8,9 +8,19 @@
       "args": {
         "workout_id": "demo-wk-1"
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T07:30+08:00",
       "capture": "synthetic",
       "sha256": "e1601e744b46b4efa1e5b5ca3bfae185b226902cc56043a766443fce1d09e957"
+    },
+    {
+      "file": "get_workout_by_id.demo-wk-2.json",
+      "tool": "get_workout_by_id",
+      "args": {
+        "workout_id": "demo-wk-2"
+      },
+      "fetched_at": "2026-10-04T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "68b5406d7547777e458d631e9e9c53459d542fe8b9be3a013f23ded59685a5c3"
     },
     {
       "file": "get_workout_by_id.demo-wk-3.json",
@@ -18,9 +28,9 @@
       "args": {
         "workout_id": "demo-wk-3"
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T07:30+08:00",
       "capture": "synthetic",
-      "sha256": "7736f30998f9f2a0b4810f3c38d6635c6f96ea4e3c345b3b116e036e2d71c21e"
+      "sha256": "f5bd7eba5dfe648f22d0239251a82e8476a7b1025018009868d82948662bde4d"
     },
     {
       "file": "get_workout_by_id.demo-wk-5.json",
@@ -28,9 +38,59 @@
       "args": {
         "workout_id": "demo-wk-5"
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T07:30+08:00",
       "capture": "synthetic",
       "sha256": "309209f2daaacadf62fa9a4023959937f47374290be1a9fadb8cd28b5c0f6570"
+    },
+    {
+      "file": "get_garmin_coach_workouts.w1.json",
+      "tool": "get_garmin_coach_workouts",
+      "args": {
+        "calendar_date": "2026-10-04"
+      },
+      "fetched_at": "2026-10-04T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "bd9354f969626475b84f339f87138bb72045c4438ce45c6cf8a44c511a501a95"
+    },
+    {
+      "file": "get_workout_by_id.demo-wk-1b.json",
+      "tool": "get_workout_by_id",
+      "args": {
+        "workout_id": "demo-wk-1b"
+      },
+      "fetched_at": "2026-10-04T21:00+08:00",
+      "capture": "synthetic",
+      "sha256": "a310bcd3b21222fb8eb5b4aa167bfb95df0ed3b4b3d846a5782739b81668ba5a"
+    },
+    {
+      "file": "get_garmin_coach_workouts.w2.json",
+      "tool": "get_garmin_coach_workouts",
+      "args": {
+        "calendar_date": "2026-10-04"
+      },
+      "fetched_at": "2026-10-04T21:00+08:00",
+      "capture": "synthetic",
+      "sha256": "d8acd737137906fba80e2fa22dfc42839a83cf8d21693147220cee1f5ef44d40"
+    },
+    {
+      "file": "get_workout_by_id.demo-wk-3b.json",
+      "tool": "get_workout_by_id",
+      "args": {
+        "workout_id": "demo-wk-3b"
+      },
+      "fetched_at": "2026-10-07T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "2000bbc41520d86409b2ada63962c238690e40699597017efff731a134c5478d"
+    },
+    {
+      "file": "get_workout_by_id.demo-wk-5b.json",
+      "tool": "get_workout_by_id",
+      "args": {
+        "workout_id": "demo-wk-5b"
+      },
+      "fetched_at": "2026-10-07T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "20a4cf6c706c41a81c20273128ac6b9573360aa8fc95aee71ecdc99b1f479a95"
     },
     {
       "file": "get_workout_by_id.demo-wk-7.json",
@@ -38,43 +98,55 @@
       "args": {
         "workout_id": "demo-wk-7"
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-07T07:30+08:00",
       "capture": "synthetic",
       "sha256": "e30cadd13f76f40275b8e16fbe5d7efed9ef5ed68fccb51b293825a1138f9f9e"
     },
     {
-      "file": "get_garmin_coach_workouts.json",
+      "file": "get_garmin_coach_workouts.w3.json",
       "tool": "get_garmin_coach_workouts",
       "args": {
-        "calendar_date": "2026-10-05"
+        "calendar_date": "2026-10-07"
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-07T07:30+08:00",
       "capture": "synthetic",
-      "sha256": "88e8ec898ee66c76f5cbd57c76607e377da0352000be876569df610d4d284153"
+      "sha256": "a26776bed5ddb968777beabc0aba40e8c85ed258328b7f323c6d46e461446201"
     },
     {
       "file": "get_activities_by_date.running.json",
       "tool": "get_activities_by_date",
       "args": {
         "start_date": "2026-09-21",
-        "end_date": "2026-10-05",
+        "end_date": "2026-10-07",
         "activity_type": "running"
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-07T07:30+08:00",
       "capture": "synthetic",
-      "sha256": "f77ba958780d6535300f5b102e19ca5abe0ae1abc82b1ef00da8e3446f501ca4"
+      "sha256": "d97ccc09766fd7f22db0498258df00024d3386ee63070141affb9b535f101b7c"
     },
     {
       "file": "get_activities_by_date.fitness_equipment.json",
       "tool": "get_activities_by_date",
       "args": {
         "start_date": "2026-09-21",
-        "end_date": "2026-10-05",
+        "end_date": "2026-10-07",
         "activity_type": "fitness_equipment"
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-07T07:30+08:00",
       "capture": "synthetic",
       "sha256": "e80e41481dd02e03807f4e1e005ad2215d087c493ac74d0652d5e3571860b810"
+    },
+    {
+      "file": "get_activities_by_date.other.json",
+      "tool": "get_activities_by_date",
+      "args": {
+        "start_date": "2026-09-21",
+        "end_date": "2026-10-07",
+        "activity_type": "unknown_sport_x"
+      },
+      "fetched_at": "2026-10-07T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "47f0568b68040a0962d279cbb4570f764c4d4cf84ec7530a6c252e9ee36b216f"
     },
     {
       "file": "get_activity_fit_messages.900000101.json",
@@ -87,7 +159,7 @@
           "lap"
         ]
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T21:00+08:00",
       "capture": "synthetic",
       "sha256": "325513da641cd86866c0389b499996887e7d9342c9e772c9b6c3db5c73ac2e38"
     },
@@ -97,7 +169,7 @@
       "args": {
         "activity_id": 900000101
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T21:00+08:00",
       "capture": "synthetic",
       "sha256": "a234afe52efdcba438c0e628b0ae3011d59dfa8720af959ac7443f25e0b701b3"
     },
@@ -107,7 +179,7 @@
       "args": {
         "activity_id": 900000101
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T21:00+08:00",
       "capture": "synthetic",
       "sha256": "4c7efbbb9dbb78d13369957746fdadc0bd67b1e19f32f8a3e54ddba9c77ba012"
     },
@@ -118,7 +190,7 @@
         "start_date": "2026-10-05",
         "end_date": "2026-12-31"
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T07:30+08:00",
       "capture": "synthetic",
       "sha256": "5e8976297de3af8c3e019746cd48d9b52465e503a407ff23bbacb933c01160fd"
     },
@@ -128,7 +200,7 @@
       "args": {
         "limit": 6
       },
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T07:30+08:00",
       "capture": "synthetic",
       "sha256": "c5a120196448a23b9bd1b7cc786c15250cc39fce34a38eba989c611a115343cc",
       "mcp_server": "inbody（示範）"
@@ -137,7 +209,7 @@
       "file": "inbody.get_scan_count.json",
       "tool": "get_scan_count",
       "args": {},
-      "fetched_at": "2026-10-05T07:30+08:00",
+      "fetched_at": "2026-10-04T07:30+08:00",
       "capture": "synthetic",
       "sha256": "7c59c439d8c66113b991e14188ed376ff3caafa0b77ae52b8ff6dcef9c82da20",
       "mcp_server": "inbody（示範）"

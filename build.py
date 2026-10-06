@@ -28,10 +28,15 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-DEFAULT_OUT = ROOT / "site" / "data" / "site.json"
+import context_report
+import safecalc
 
-SCHEMA_VERSION = 2
+ROOT = Path(__file__).resolve().parent
+SITE_DATA = ROOT / "site" / "data"  # one folder per dataset, so real and demo never overwrite each other
+
+SCHEMA_VERSION = 3
+# Dates and naive Garmin times are read in Asia/Taipei (no DST, fixed +08:00).
+TAIPEI = dt.timezone(dt.timedelta(hours=8), "Asia/Taipei")
 DATASETS = {
     "real": "真實資料：本機用 Garmin MCP／InBody MCP 擷取的個人資料",
     "demo": "示範資料：合成、去識別化的資料，用來展示功能與測試",
@@ -40,7 +45,7 @@ RUN_TYPES = {"running", "track_running", "treadmill_running", "trail_running"}
 STRENGTH_TYPES = {"strength_training"}
 # A dict carrying any of these keys is a claim shown to the reader and must cite evidence.
 CLAIM_KEYS = {"text", "label", "field"}
-CALC_FUNCS = {"round": round, "min": min, "max": max, "sum": sum, "abs": abs}
+INSIGHT_KINDS = {"pre_run", "post_run", "retrospective"}
 PATH_SEGMENT = re.compile(r"([^.\[\]]+)|\[([^\]]+)\]")
 # FIT `intensity` enum values the decoder leaves as numbers
 FIT_INTENSITY = {0: "active", 1: "rest", 2: "warmup", 3: "cooldown", 4: "recovery", 5: "interval", 6: "other"}
@@ -121,6 +126,15 @@ def resolve(doc, path: str):
 # ── Computed layer ───────────────────────────────────────────────────────────
 
 
+def parse_time(text: str) -> dt.datetime:
+    """ISO time → aware datetime. Times without an offset are Garmin local times (Asia/Taipei)."""
+    value = text.strip().replace(" ", "T")
+    if re.search(r"\.\d+$", value):  # Garmin's "…T19:59:49.0" is not ISO-parseable on Python 3.9
+        value = value.split(".")[0]
+    parsed = dt.datetime.fromisoformat(value)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=TAIPEI)
+
+
 def pace_s_per_km(speed_mps):
     return round(1000 / speed_mps, 2) if speed_mps else None
 
@@ -135,8 +149,9 @@ def normalize_activities(snaps: Snapshots) -> list:
     for entry in reversed(snaps.find("get_activities_by_date")):
         for a in snaps.doc(entry["ref"])["activities"]:
             kind = "run" if a["type"] in RUN_TYPES else "strength" if a["type"] in STRENGTH_TYPES else "other"
-            distance = a.get("distance_meters") or 0
-            duration = a.get("duration_seconds") or 0
+            # missing stays None (unknown), never 0
+            distance = a.get("distance_meters")
+            duration = a.get("duration_seconds")
             by_id[a["id"]] = {
                 "id": a["id"],
                 "name": a["name"],
@@ -145,8 +160,9 @@ def normalize_activities(snaps: Snapshots) -> list:
                 "race": a.get("event_type") == "race",
                 "start_local": a["start_time"].replace(" ", "T"),
                 "date": a["start_time"][:10],
-                "distance_m": round(distance, 1),
-                "duration_s": round(duration, 1),
+                "type_known": a.get("type") in RUN_TYPES | STRENGTH_TYPES,
+                "distance_m": round(distance, 1) if distance is not None else None,
+                "duration_s": round(duration, 1) if duration is not None else None,
                 "pace_s_per_km": pace_from(duration, distance) if kind == "run" else None,
                 "avg_hr": a.get("avg_hr_bpm"),
                 "max_hr": a.get("max_hr_bpm"),
@@ -345,43 +361,203 @@ def normalize_steps(steps: list) -> list:
     return out
 
 
-def normalize_plan(snaps: Snapshots):
+def step_signature(steps: list) -> list:
+    """Coach steps (nested) → flat [("step", end type, value) | ("repeat", n)] in FIT order:
+    a repeat's children come first, then the repeat marker — the order FIT workout_step uses."""
+    out = []
+    for s in steps:
+        if s["kind"] == "repeat":
+            out += step_signature(s.get("steps", []))
+            out.append(("repeat", s.get("repeat")))
+        else:
+            out.append(("step", s["end"]["type"], s["end"]["value"]))
+    return out
+
+
+def fit_signature(analysis: dict) -> list:
+    out = []
+    for s in analysis.get("steps", []):
+        if s["kind"] == "repeat":
+            out.append(("repeat", s.get("repeat")))
+        else:
+            planned = s["planned"] or {}
+            if planned.get("duration_s") is not None:
+                out.append(("step", "time", planned["duration_s"]))
+            elif planned.get("distance_m") is not None:
+                out.append(("step", "distance", planned["distance_m"]))
+            else:
+                out.append(("step", None, None))
+    return out
+
+
+def signatures_match(a: list, b: list) -> bool:
+    return len(a) == len(b) and all(
+        x[0] == y[0] and x[1:-1] == y[1:-1] and same(x[-1], y[-1], 0.5) for x, y in zip(a, b))
+
+
+def planned_seconds(steps: list):
+    """Total planned time with repeats expanded; None when any step is not time-based."""
+    total = 0.0
+    for s in steps:
+        if s["kind"] == "repeat":
+            inner = planned_seconds(s.get("steps", []))
+            if inner is None or s.get("repeat") is None:
+                return None
+            total += inner * s["repeat"]
+        elif s["end"]["type"] == "time" and s["end"]["value"] is not None:
+            total += s["end"]["value"]
+        else:
+            return None
+    return round(total, 1)
+
+
+def snapshot_id(date: str, captured_at: str, uuid: str) -> str:
+    stamp = parse_time(captured_at).astimezone(TAIPEI).strftime("%Y%m%dT%H%M")
+    return f"ws-{date}-{stamp}-{re.sub(r'[^0-9A-Za-z]', '', uuid)[:8]}"
+
+
+def workout_snapshots(snaps: Snapshots) -> list:
+    """Every Coach workout in every captured window, kept separately — a later capture never
+    replaces an earlier one. Detail (nested steps) comes from get_workout_by_id for that UUID."""
+    out = []
+    for entry in snaps.find("get_garmin_coach_workouts"):
+        window = snaps.doc(entry["ref"])
+        plan = window["plans"][0] if window.get("plans") else {}
+        for w in window.get("workouts", []):
+            uuid = w.get("workout_uuid") or str(w.get("workout_id") or "")
+            item = {
+                "id": snapshot_id(w["date"], entry["fetched_at"], uuid or "nouuid"),
+                "garmin_uuid": uuid or None,
+                "date": w["date"],
+                "captured_at": entry["fetched_at"],
+                "plan": plan.get("name"),
+                "name": w.get("name"),
+                "rest": bool(w.get("is_rest_day")),
+                "workout_type": w.get("workout_type"),
+                "completed_flag": w.get("completed"),
+                "estimated_duration_s": w.get("estimated_duration_seconds"),
+                "src": entry["ref"],
+                "sources": {entry["ref"]: entry["sha256"]},
+                "detail": None,
+                "detail_status": "rest" if w.get("is_rest_day") else "missing",
+            }
+            detail = snaps.find("get_workout_by_id", workout_id=uuid) if uuid else []
+            if detail and not item["rest"]:
+                d = snaps.doc(detail[0]["ref"])
+                steps = [s for seg in d.get("segments", []) for s in normalize_steps(seg["steps"])]
+                item["detail"] = {
+                    "description": d.get("description"),
+                    "training_effect_label": d.get("training_effect_label"),
+                    "estimated_training_effect": d.get("estimated_training_effect"),
+                    "created_date": d.get("created_date"),
+                    "steps": steps,
+                    "planned_total_s": planned_seconds(steps),
+                    "captured_at": detail[0]["fetched_at"],
+                    "src": detail[0]["ref"],
+                }
+                item["sources"][detail[0]["ref"]] = detail[0]["sha256"]
+                item["detail_status"] = "ok" if steps else "no_steps"
+            out.append(item)
+    return sorted(out, key=lambda s: (s["date"], s["captured_at"]))
+
+
+def normalize_plan(snaps: Snapshots, snapshots: list):
+    """The most recent Coach window as a week view; each day points at its workout snapshot."""
     windows = snaps.find("get_garmin_coach_workouts")
     if not windows:
         return None
-    ref = windows[0]["ref"]
-    window = snaps.doc(ref)
+    latest = windows[0]
+    window = snaps.doc(latest["ref"])
+    by_key = {(s["src"], s["date"]): s for s in snapshots}
     days = []
-    for w in window["workouts"]:
-        day = {
-            "date": w["date"],
-            "uuid": w["workout_uuid"],
-            "name": w.get("name"),
-            "rest": bool(w.get("is_rest_day")),
-            "workout_type": w.get("workout_type"),
-            "completed": w.get("completed"),
-            "estimated_duration_s": w.get("estimated_duration_seconds"),
-            "src": ref,
-        }
-        detail = snaps.find("get_workout_by_id", workout_id=w["workout_uuid"])
-        if detail:
-            d = snaps.doc(detail[0]["ref"])
-            day["detail"] = {
-                "description": d.get("description"),
-                "training_effect_label": d.get("training_effect_label"),
-                "estimated_training_effect": d.get("estimated_training_effect"),
-                "steps": [s for seg in d.get("segments", []) for s in normalize_steps(seg["steps"])],
-                "src": detail[0]["ref"],
-            }
-        days.append(day)
+    for w in window.get("workouts", []):
+        s = by_key[(latest["ref"], w["date"])]
+        history = [x["id"] for x in snapshots if x["date"] == w["date"]]
+        days.append({"date": w["date"], "snapshot_id": s["id"], "history": history,
+                     "uuids_seen": sorted({x["garmin_uuid"] for x in snapshots if x["date"] == w["date"] and x["garmin_uuid"]})})
     plan = window["plans"][0] if window.get("plans") else {}
     return {
         "name": plan.get("name"),
         "classification": plan.get("classification"),
-        "captured_at": windows[0]["fetched_at"],
+        "captured_at": latest["fetched_at"],
         "days": sorted(days, key=lambda d: d["date"]),
-        "src": ref,
+        "src": latest["ref"],
     }
+
+
+def pair_activities(activities: list, snapshots: list, details: dict, today: str) -> list:
+    """Coach workout snapshot ↔ activity, with an explicit status and the evidence used.
+
+    confirmed  the activity's FIT file embeds a workout whose name and step structure equal
+               a Coach snapshot of that date
+    candidate  same date only (or a partial match); never treated as "done that workout"
+    unmatched  a run with no Coach snapshot for its date, or a past workout with no run
+    upcoming   a workout dated today or later with no run yet
+    """
+    out = []
+    workouts = [s for s in snapshots if not s["rest"]]
+    runs = [a for a in activities if a["kind"] == "run"]
+    dates = sorted({a["date"] for a in runs} | {s["date"] for s in workouts})
+    for date in dates:
+        day_snaps = [s for s in workouts if s["date"] == date]
+        day_runs = sorted((a for a in runs if a["date"] == date), key=lambda a: a["start_local"])
+        uuid_changed = len({s["garmin_uuid"] for s in snapshots if s["date"] == date}) > 1
+        for a in day_runs:
+            analysis = details.get(str(a["id"]), {}).get("analysis") or {}
+            fit = analysis.get("workout")
+            record = {"date": date, "activity_id": a["id"], "snapshot_id": None, "status": "unmatched",
+                      "basis": [], "issues": [], "fit_workout": fit["name"] if fit else None,
+                      "multiple_runs_that_day": len(day_runs) > 1, "uuid_changed": uuid_changed}
+            if not day_snaps:
+                record["issues"].append("no_snapshot_for_date")
+                if fit:
+                    record["basis"].append("fit_embedded_workout_only")
+                out.append(record)
+                continue
+            start = parse_time(a["start_local"])
+            before = [s for s in day_snaps if parse_time(s["captured_at"]) <= start]
+            chosen = (before or day_snaps)[-1]
+            record["snapshot_id"] = chosen["id"]
+            record["basis"].append("same_date")
+            record["basis"].append("snapshot_before_start" if before else "snapshot_after_start")
+            match = None
+            if fit:
+                for s in reversed(before or day_snaps):
+                    if s["name"] == fit["name"] and s["detail"] and signatures_match(
+                            step_signature(s["detail"]["steps"]), fit_signature(analysis)):
+                        match = s
+                        break
+            if match:
+                record.update(snapshot_id=match["id"], status="confirmed")
+                record["basis"] += ["fit_workout_name", "fit_step_structure"]
+            else:
+                record["status"] = "candidate"
+                if not fit:
+                    record["issues"].append("no_fit_workout")
+                elif chosen["name"] != fit["name"]:
+                    record["issues"].append("fit_name_differs")
+                elif not chosen["detail"]:
+                    record["issues"].append("snapshot_without_steps")
+                else:
+                    record["issues"].append("fit_steps_differ")
+            if not before:
+                record["issues"].append("only_post_run_snapshot")
+            out.append(record)
+        if not day_runs:
+            chosen = day_snaps[-1]
+            out.append({"date": date, "activity_id": None, "snapshot_id": chosen["id"],
+                        "status": "upcoming" if date >= today else "unmatched",
+                        "basis": [], "issues": [] if date >= today else ["no_activity_found"],
+                        "fit_workout": None, "multiple_runs_that_day": False, "uuid_changed": uuid_changed})
+    # a FIT file can confirm only one run per snapshot; any second claimant falls back to candidate
+    claimed = set()
+    for r in out:
+        if r["status"] == "confirmed":
+            if r["snapshot_id"] in claimed:
+                r["status"] = "candidate"
+                r["issues"].append("snapshot_already_confirmed")
+            claimed.add(r["snapshot_id"])
+    return out
 
 
 def normalize_races(snaps: Snapshots) -> list:
@@ -412,15 +588,22 @@ def weekly_summary(activities: list) -> list:
         day = dt.date.fromisoformat(a["date"])
         monday = (day - dt.timedelta(days=day.weekday())).isoformat()
         w = weeks.setdefault(monday, {"week_start": monday, "run_count": 0, "run_distance_m": 0.0,
-                                      "run_time_s": 0.0, "longest_run_m": 0.0, "strength_count": 0, "strength_time_s": 0.0})
+                                      "run_time_s": 0.0, "longest_run_m": 0.0, "strength_count": 0, "strength_time_s": 0.0,
+                                      "other_count": 0, "missing_values": 0})
         if a["kind"] == "run":
             w["run_count"] += 1
-            w["run_distance_m"] += a["distance_m"]
-            w["run_time_s"] += a["duration_s"]
-            w["longest_run_m"] = max(w["longest_run_m"], a["distance_m"])
+            if a["distance_m"] is None or a["duration_s"] is None:
+                w["missing_values"] += 1  # totals then cover only the runs that have the value
+            w["run_distance_m"] += a["distance_m"] or 0
+            w["run_time_s"] += a["duration_s"] or 0
+            w["longest_run_m"] = max(w["longest_run_m"], a["distance_m"] or 0)
         elif a["kind"] == "strength":
             w["strength_count"] += 1
-            w["strength_time_s"] += a["duration_s"]
+            if a["duration_s"] is None:
+                w["missing_values"] += 1
+            w["strength_time_s"] += a["duration_s"] or 0
+        else:
+            w["other_count"] += 1
     out = sorted(weeks.values(), key=lambda w: w["week_start"], reverse=True)[:WEEKS_IN_SUMMARY]
     for w in out:
         for k in ("run_distance_m", "run_time_s", "longest_run_m", "strength_time_s"):
@@ -519,7 +702,10 @@ def verify_evidence(item: dict, snaps: Snapshots, details: dict):
             if missing:
                 raise BuildError(f"{eid}: cites unknown or later evidence {missing}")
             scope = {i: values[i] for i in ev["from"]}
-            actual = eval(ev["calc"], {"__builtins__": {}}, {**CALC_FUNCS, **scope})  # noqa: S307
+            try:
+                actual = safecalc.evaluate(ev["calc"], scope)
+            except safecalc.CalcError as e:
+                raise BuildError(f"{eid}: calc rejected: {e}")
             if not same(actual, ev["value"], ev.get("tolerance", 0.01)):
                 raise BuildError(f"{eid}: {ev['calc']} = {actual!r}, insight says {ev['value']!r}")
         elif kind == "context":
@@ -554,42 +740,117 @@ def verify_claims(node, values: dict, where: str):
             verify_claims(child, values, f"{where}[{i}]")
 
 
-def load_insights(insights_dir: Path, snaps: Snapshots, details: dict, activity_ids: set, log) -> list:
+def insight_meta(item: dict, file_name: str, snaps: Snapshots, activities: dict, snapshots: dict) -> dict:
+    """Subject, kind and timing of an insight, checked against the data it cites.
+
+    Insight files from schema 2 have no `subject`/`kind`; they are read as an activity
+    insight whose briefing was written after the run (retrospective) plus a post-run review.
+    """
+    generated = item.get("generated") or {}
+    if not generated.get("at"):
+        raise BuildError("generated.at is required")
+    written = parse_time(generated.get("updated_at") or generated["at"])
+    cited = sorted({e["snapshot"] for e in item["evidence"] if e.get("snapshot")})
+    fetched = {e["ref"]: e["fetched_at"] for e in snaps.entries}
+    for ref in cited:
+        if parse_time(fetched[ref]) > written:
+            raise BuildError(f"cites {ref} captured {fetched[ref]}, after the insight was written ({generated.get('updated_at') or generated['at']})")
+    data_as_of = item.get("data_as_of") or (max((fetched[r] for r in cited), key=parse_time) if cited else None)
+    if data_as_of and parse_time(data_as_of) > written:
+        raise BuildError("data_as_of is later than the time the insight was written")
+
+    subject = item.get("subject")
+    if subject is None:  # schema 2
+        subject = {"type": "activity", "activity_id": item["activity"]["garmin_activity_id"]}
+    kind = item.get("kind")
+    if subject["type"] == "activity":
+        activity = activities.get(str(subject["activity_id"]))
+        start = parse_time(activity["start_local"]) if activity else None
+        if kind is None:
+            kind = "post_run"
+        if kind == "pre_run":
+            raise BuildError("an activity insight cannot be pre_run; bind a pre-run insight to a workout snapshot")
+        # the briefing half of an activity insight is labelled by when it was written
+        briefing_kind = "pre_run" if start and written < start else "retrospective"
+        return {"subject": subject, "kind": kind, "briefing_kind": briefing_kind if item.get("briefing") else None,
+                "written_at": generated.get("updated_at") or generated["at"], "data_as_of": data_as_of,
+                "activity_known": activity is not None, "cited_snapshots": cited}
+    if subject["type"] == "workout_snapshot":
+        snap = snapshots.get(subject.get("snapshot_id"))
+        if snap is None:
+            raise BuildError(f"subject snapshot {subject.get('snapshot_id')} is not a captured workout snapshot")
+        if snap["src"] not in cited and (snap["detail"] or {}).get("src") not in cited:
+            raise BuildError("a workout-snapshot insight must cite that snapshot's own files")
+        if kind not in INSIGHT_KINDS - {"post_run"}:
+            raise BuildError(f"workout-snapshot insight kind must be pre_run or retrospective, not {kind!r}")
+        return {"subject": subject, "kind": kind, "briefing_kind": kind, "written_at": generated.get("updated_at") or generated["at"],
+                "data_as_of": data_as_of, "garmin_uuid": snap["garmin_uuid"], "date": snap["date"], "cited_snapshots": cited}
+    raise BuildError(f"unknown subject type {subject.get('type')!r}")
+
+
+def check_pre_run_timing(insights: list, pairings: list, activities: dict):
+    """A pre-run insight must be written before any run that is paired with its workout date."""
+    for item in insights:
+        meta = item["meta"]
+        if meta["kind"] != "pre_run" or meta["subject"]["type"] != "workout_snapshot":
+            continue
+        for p in pairings:
+            if p["date"] == meta["date"] and p["activity_id"]:
+                start = parse_time(activities[str(p["activity_id"])]["start_local"])
+                if parse_time(meta["written_at"]) >= start:
+                    raise BuildError(f"{item['id']}: marked pre_run but written after the run started ({start.isoformat()})")
+
+
+def load_insights(insights_dir: Path, snaps: Snapshots, details: dict, activities: dict, snapshots: dict, log) -> list:
     insights = []
     for file in sorted(insights_dir.glob("*.json")):
         item = json.loads(file.read_text())
         try:
             values, published = verify_evidence(item, snaps, details)
             verify_claims({k: v for k, v in item.items() if k != "evidence"}, values, "item")
+            item["meta"] = insight_meta(item, file.name, snaps, activities, snapshots)
         except BuildError as e:
             raise BuildError(f"{file.name}: {e}")
-        if item["activity"]["garmin_activity_id"] not in activity_ids:
-            log(f"! {file.name}: activity {item['activity']['garmin_activity_id']} is not in any activity list")
+        if item["meta"]["subject"]["type"] == "activity" and not item["meta"]["activity_known"]:
+            log(f"! {file.name}: activity {item['meta']['subject']['activity_id']} is not in any activity list")
         item["evidence"] = published
         insights.append(item)
-        log(f"✓ {file.name}: {len(published)} evidence entries verified")
+        log(f"✓ {file.name}: {item['meta']['kind']}, {len(published)} evidence entries verified")
     return insights
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 
-def build(data_dir: Path, dataset: str, log=print) -> dict:
+def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
+    settings_file = data_dir / "dataset.json"
+    settings = json.loads(settings_file.read_text()) if settings_file.exists() else {}
+    as_of = parse_time(as_of or settings.get("as_of") or dt.datetime.now(TAIPEI).isoformat(timespec="minutes")).astimezone(TAIPEI)
     snaps = Snapshots(data_dir / "raw")
     activities = normalize_activities(snaps)
-    ids = {a["id"] for a in activities}
-    detail_ids = ids & {e["args"].get("activity_id") for e in snaps.entries}
+    by_id = {str(a["id"]): a for a in activities}
+    detail_ids = {a["id"] for a in activities} & {e["args"].get("activity_id") for e in snaps.entries}
     details = activity_details(snaps, sorted(detail_ids))
-    insights = load_insights(data_dir / "insights", snaps, details, ids, log)
+    snapshots = workout_snapshots(snaps)
+    snapshot_index = {s["id"]: s for s in snapshots}
+    pairings = pair_activities(activities, snapshots, details, as_of.date().isoformat())
+    insights = load_insights(data_dir / "insights", snaps, details, by_id, snapshot_index, log)
+    check_pre_run_timing(insights, pairings, by_id)
     for a in activities:
-        a["insight"] = next((i["id"] for i in insights if i["activity"]["garmin_activity_id"] == a["id"]), None)
+        a["insight"] = next((i["id"] for i in insights if i["meta"]["subject"].get("activity_id") == a["id"]), None)
         a["has_analysis"] = bool(details.get(str(a["id"]), {}).get("analysis", {}).get("workout"))
+        a["pairing"] = next((p for p in pairings if p["activity_id"] == a["id"]), None)
     captured = [e["fetched_at"] for e in snaps.entries]
-    return {
+    site = {
         "schema_version": SCHEMA_VERSION,
-        "built_at": dt.datetime.now(dt.timezone.utc).astimezone().isoformat(timespec="seconds"),
-        "dataset": {"kind": dataset, "label": DATASETS[dataset], "latest_capture": max(captured) if captured else None},
-        "plan": normalize_plan(snaps),
+        "built_at": dt.datetime.now(TAIPEI).isoformat(timespec="seconds"),
+        "as_of": as_of.isoformat(timespec="minutes"),
+        "timezone": "Asia/Taipei",
+        "dataset": {"kind": dataset, "label": DATASETS[dataset], "scenario": settings.get("scenario"),
+                    "latest_capture": max(captured, key=parse_time) if captured else None},
+        "plan": normalize_plan(snaps, snapshots),
+        "workout_snapshots": snapshots,
+        "pairings": pairings,
         "races": normalize_races(snaps),
         "activities": activities,
         "weeks": weekly_summary(activities),
@@ -598,20 +859,28 @@ def build(data_dir: Path, dataset: str, log=print) -> dict:
         "insights": insights,
         "sources": snaps.entries,
     }
+    site["context"] = context_report.report(site, as_of, parse_time)
+    return site
+
+
+def default_out(dataset: str) -> Path:
+    return SITE_DATA / dataset / "site.json"
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--dataset", choices=sorted(DATASETS), default="real")
     parser.add_argument("--data-dir", type=Path, help="override data/<dataset> (used by tests)")
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--out", type=Path, help="default: site/data/<dataset>/site.json")
+    parser.add_argument("--as-of", help="reference time for freshness checks (default: now, Asia/Taipei)")
     args = parser.parse_args(argv)
+    args.out = args.out or default_out(args.dataset)
     data_dir = args.data_dir or ROOT / "data" / args.dataset
     if not data_dir.exists():
         print(f"✗ {data_dir} 不存在。真實資料只在本機；沒有的話用 --dataset demo。", file=sys.stderr)
         return 1
     try:
-        site = build(data_dir, args.dataset)
+        site = build(data_dir, args.dataset, as_of=args.as_of)
     except BuildError as e:
         print(f"✗ {e}", file=sys.stderr)
         return 1
@@ -620,7 +889,8 @@ def main(argv=None) -> int:
     print(
         f"→ {args.out}: [{args.dataset}] {len(site['activities'])} activities, "
         f"{len(site['plan']['days']) if site['plan'] else 0} plan days, "
-        f"{len(site['insights'])} insight(s), {len(site['sources'])} snapshots"
+        f"{len(site['insights'])} insight(s), {len(site['sources'])} snapshots, "
+        f"{sum(r['status'] == 'triggered' for r in site['context']['rules'])} alert rule(s) triggered"
     )
     return 0
 

@@ -1,0 +1,69 @@
+{
+  "date": "2026-10-04",
+  "plans": [
+    {
+      "name": "示範計畫（Half Marathon）",
+      "training_plan_id": 1,
+      "classification": "FBT_ADAPTIVE"
+    }
+  ],
+  "workouts": [
+    {
+      "date": "2026-10-04",
+      "workout_uuid": "demo-wk-1",
+      "completed": false,
+      "workout_type": "BASE",
+      "name": "Base",
+      "sport": "running",
+      "estimated_duration_seconds": 2400
+    },
+    {
+      "date": "2026-10-05",
+      "workout_uuid": "demo-rest-1",
+      "completed": false,
+      "workout_type": "FORCED_REST",
+      "is_rest_day": true
+    },
+    {
+      "date": "2026-10-06",
+      "workout_uuid": "demo-wk-2",
+      "completed": false,
+      "workout_type": "BASE",
+      "name": "Base",
+      "sport": "running",
+      "estimated_duration_seconds": 1800
+    },
+    {
+      "date": "2026-10-07",
+      "workout_uuid": "demo-wk-3",
+      "completed": false,
+      "workout_type": "TEMPO",
+      "name": "Tempo",
+      "sport": "running",
+      "estimated_duration_seconds": 3000
+    },
+    {
+      "date": "2026-10-08",
+      "workout_uuid": "demo-rest-2",
+      "completed": false,
+      "workout_type": "FORCED_REST",
+      "is_rest_day": true
+    },
+    {
+      "date": "2026-10-09",
+      "workout_uuid": "demo-wk-5",
+      "completed": false,
+      "workout_type": "BASE",
+      "name": "Base",
+      "sport": "running",
+      "estimated_duration_seconds": 1800
+    },
+    {
+      "date": "2026-10-10",
+      "workout_uuid": "demo-rest-3",
+      "completed": false,
+      "workout_type": "FORCED_REST",
+      "is_rest_day": true
+    }
+  ]
+}

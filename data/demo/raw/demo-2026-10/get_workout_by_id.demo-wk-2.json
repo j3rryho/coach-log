@@ -1,0 +1,28 @@
+{
+  "uuid": "demo-wk-2",
+  "name": "Base",
+  "sport": "running",
+  "created_date": "2026-10-05T07:30:00.0",
+  "description": "135bpm",
+  "estimated_duration_seconds": 1800,
+  "workout_type": "BASE",
+  "training_effect_label": "AEROBIC_BASE",
+  "estimated_training_effect": 2.3,
+  "segments": [
+    {
+      "order": 1,
+      "sport": "running",
+      "steps": [
+        {
+          "order": 1,
+          "type": "interval",
+          "end_condition": "time",
+          "end_condition_value": 1800.0,
+          "target_type": "heart.rate.zone",
+          "target_value_low": 122.0,
+          "target_value_high": 147.0
+        }
+      ]
+    }
+  ]
+}

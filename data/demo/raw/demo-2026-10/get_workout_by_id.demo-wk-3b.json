@@ -1,0 +1,64 @@
+{
+  "uuid": "demo-wk-3b",
+  "name": "Tempo",
+  "sport": "running",
+  "created_date": "2026-10-05T07:30:00.0",
+  "description": "2x10:00@4:30/km",
+  "estimated_duration_seconds": 3000,
+  "workout_type": "TEMPO",
+  "training_effect_label": "TEMPO",
+  "estimated_training_effect": 3.3,
+  "segments": [
+    {
+      "order": 1,
+      "sport": "running",
+      "steps": [
+        {
+          "order": 1,
+          "type": "warmup",
+          "end_condition": "time",
+          "end_condition_value": 600.0,
+          "target_type": "pace.zone",
+          "target_value_low": 3.2,
+          "target_value_high": 2.9
+        },
+        {
+          "order": 4,
+          "type": "repeat",
+          "end_condition": "iterations",
+          "end_condition_value": 2.0,
+          "repeat_count": 2,
+          "steps": [
+            {
+              "order": 2,
+              "type": "interval",
+              "end_condition": "time",
+              "end_condition_value": 600.0,
+              "target_type": "pace.zone",
+              "target_value_low": 3.8,
+              "target_value_high": 3.55
+            },
+            {
+              "order": 3,
+              "type": "recovery",
+              "end_condition": "time",
+              "end_condition_value": 180.0,
+              "target_type": "pace.zone",
+              "target_value_low": 2.9,
+              "target_value_high": 2.3
+            }
+          ]
+        },
+        {
+          "order": 5,
+          "type": "cooldown",
+          "end_condition": "time",
+          "end_condition_value": 600.0,
+          "target_type": "pace.zone",
+          "target_value_low": 3.2,
+          "target_value_high": 2.9
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,337 @@
+"""Acceptance tests for the 10/8 integration (schema 3): workout snapshots, pairing,
+pre-run insights, context report and the restricted calc. Standard library only; uses
+the synthetic demo dataset, so it runs offline and without any model API.
+"""
+
+import copy
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import build  # noqa: E402
+import context_report  # noqa: E402
+import safecalc  # noqa: E402
+
+DEMO = ROOT / "data" / "demo"
+QUIET = lambda *_: None  # noqa: E731
+
+
+def setUpModule():
+    if not DEMO.exists():  # regenerate only when missing; data/demo is committed
+        subprocess.run([sys.executable, str(ROOT / "scripts" / "make_demo.py")], check=True, capture_output=True)
+
+
+def rule(site, rule_id):
+    return next(r for r in site["context"]["rules"] if r["id"] == rule_id)
+
+
+def source(site, source_id):
+    return next(s for s in site["context"]["sources"] if s["id"] == source_id)
+
+
+class TempDemo:
+    """A throwaway copy of data/demo that a test may edit."""
+
+    def __enter__(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name) / "demo"
+        shutil.copytree(DEMO, self.dir)
+        return self
+
+    def __exit__(self, *exc):
+        self.tmp.cleanup()
+
+    def drop_snapshot(self, name):
+        manifest_file = next((self.dir / "raw").glob("*/manifest.json"))
+        manifest = json.loads(manifest_file.read_text())
+        manifest["files"] = [f for f in manifest["files"] if f["file"] != name]
+        manifest_file.write_text(json.dumps(manifest))
+        (manifest_file.parent / name).unlink()
+
+    def write_insight(self, name, item):
+        (self.dir / "insights" / name).write_text(json.dumps(item, ensure_ascii=False))
+
+    def insight(self, name):
+        return json.loads((self.dir / "insights" / name).read_text())
+
+    def build(self, **kw):
+        return build.build(self.dir, "demo", log=QUIET, **kw)
+
+
+class Pairing(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.site = build.build(DEMO, "demo", log=QUIET)
+        cls.pairs = cls.site["pairings"]
+        cls.snaps = {s["id"]: s for s in cls.site["workout_snapshots"]}
+
+    def on(self, date):
+        return [p for p in self.pairs if p["date"] == date]
+
+    def test_schema_version_and_timezone(self):
+        self.assertEqual(self.site["schema_version"], 3)
+        self.assertEqual(self.site["timezone"], "Asia/Taipei")
+        self.assertTrue(self.site["as_of"].endswith("+08:00"))
+
+    def test_same_day_two_runs_only_one_confirmed(self):
+        day = self.on("2026-10-04")
+        self.assertEqual(len(day), 2)
+        self.assertEqual(sorted(p["status"] for p in day), ["candidate", "confirmed"])
+        confirmed = next(p for p in day if p["status"] == "confirmed")
+        self.assertIn("fit_step_structure", confirmed["basis"])
+        self.assertTrue(all(p["multiple_runs_that_day"] for p in day))
+
+    def test_same_date_alone_is_only_a_candidate(self):
+        jog = next(p for p in self.on("2026-10-04") if p["status"] == "candidate")
+        self.assertEqual(jog["basis"], ["same_date", "snapshot_before_start"])
+        self.assertIn("no_fit_workout", jog["issues"])
+
+    def test_uuid_change_pairs_with_pre_run_snapshot_and_keeps_both(self):
+        confirmed = next(p for p in self.on("2026-10-04") if p["status"] == "confirmed")
+        chosen = self.snaps[confirmed["snapshot_id"]]
+        self.assertEqual(chosen["garmin_uuid"], "demo-wk-1")
+        self.assertTrue(confirmed["uuid_changed"])
+        versions = [s for s in self.site["workout_snapshots"] if s["date"] == "2026-10-04"]
+        self.assertEqual({s["garmin_uuid"] for s in versions}, {"demo-wk-1", "demo-wk-1b"})
+
+    def test_past_workout_without_run_is_unmatched(self):
+        (p,) = self.on("2026-10-06")
+        self.assertEqual(p["status"], "unmatched")
+        self.assertIsNone(p["activity_id"])
+        self.assertIn("no_activity_found", p["issues"])
+
+    def test_future_workout_is_upcoming_not_unmatched(self):
+        (p,) = self.on("2026-10-07")
+        self.assertEqual(p["status"], "upcoming")
+
+    def test_no_snapshot_is_unknown_not_rest_or_easy(self):
+        (p,) = self.on("2026-09-30")
+        self.assertEqual(p["status"], "unmatched")
+        self.assertIn("no_snapshot_for_date", p["issues"])
+        self.assertFalse([s for s in self.site["workout_snapshots"] if s["date"] == "2026-09-30"])
+        activity = next(a for a in self.site["activities"] if a["date"] == "2026-09-30")
+        self.assertNotIn("rest", json.dumps(activity["pairing"]))
+        self.assertNotIn("easy", json.dumps(activity["pairing"]))
+
+    def test_missing_distance_stays_null(self):
+        treadmill = next(a for a in self.site["activities"] if a["date"] == "2026-09-30")
+        self.assertIsNone(treadmill["distance_m"])
+        self.assertIsNone(treadmill["pace_s_per_km"])
+        week = next(w for w in self.site["weeks"] if w["week_start"] == "2026-09-28")
+        self.assertEqual(week["missing_values"], 1)
+
+    def test_unknown_type_is_other_not_run(self):
+        other = next(a for a in self.site["activities"] if a["type"] == "unknown_sport_x")
+        self.assertEqual(other["kind"], "other")
+        self.assertFalse(other["type_known"])
+        self.assertIsNone(other["pairing"])
+
+    def test_repeats_stay_nested(self):
+        tempo = next(s for s in self.site["workout_snapshots"] if s["name"] == "Tempo")
+        repeat = next(s for s in tempo["detail"]["steps"] if s["kind"] == "repeat")
+        self.assertEqual(repeat["repeat"], 2)
+        self.assertEqual([s["kind"] for s in repeat["steps"]], ["interval", "recovery"])
+        self.assertEqual(tempo["detail"]["planned_total_s"], 600 + 2 * (600 + 180) + 600)
+
+    def test_nested_repeat_signature_and_total(self):
+        def step(order, kind, sec):
+            return {"order": order, "type": kind, "end_condition": "time", "end_condition_value": float(sec)}
+        # the shape of the real 10/12 Sprint (3 × [3 × (15 s + 180 s rest) + 300 s recovery]); Coach `order` numbers
+        raw = [step(1, "warmup", 900),
+               {"order": 6, "type": "repeat", "repeat_count": 3, "steps": [
+                   {"order": 4, "type": "repeat", "repeat_count": 3, "steps": [step(2, "interval", 15), step(3, "rest", 180)]},
+                   step(5, "recovery", 300)]},
+               step(7, "cooldown", 600)]
+        steps = build.normalize_steps(raw)
+        self.assertEqual(build.planned_seconds(steps), 900 + 3 * (3 * (15 + 180) + 300) + 600)
+        self.assertEqual(build.step_signature(steps), [
+            ("step", "time", 900.0), ("step", "time", 15.0), ("step", "time", 180.0), ("repeat", 3),
+            ("step", "time", 300.0), ("repeat", 3), ("step", "time", 600.0)])
+
+    def test_coach_and_fit_workouts_are_kept_apart(self):
+        detail = self.site["details"]["900000101"]["analysis"]["workout"]
+        self.assertEqual(detail["name"], "Base")  # FIT-embedded, in details
+        self.assertTrue(all("analysis" not in s for s in self.site["workout_snapshots"]))  # Coach, in snapshots
+
+
+class PreRunInsight(unittest.TestCase):
+    def test_pre_run_insight_without_any_activity(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        pre = next(i for i in site["insights"] if i["meta"]["kind"] == "pre_run")
+        self.assertEqual(pre["meta"]["subject"]["type"], "workout_snapshot")
+        self.assertFalse([a for a in site["activities"] if a["date"] == pre["meta"]["date"]])
+
+    def test_old_activity_insight_briefing_is_retrospective(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        post = next(i for i in site["insights"] if i["meta"]["subject"]["type"] == "activity")
+        self.assertEqual(post["meta"]["kind"], "post_run")
+        self.assertEqual(post["meta"]["briefing_kind"], "retrospective")
+
+    def test_pre_run_written_after_the_run_is_rejected(self):
+        with TempDemo() as demo:
+            item = demo.insight("demo-2026-10-07-tempo-pre.json")
+            item["id"] = "late"
+            item["subject"]["snapshot_id"] = build.snapshot_id("2026-10-04", "2026-10-04T07:30+08:00", "demo-wk-1")
+            window = next(e for e in item["evidence"] if e["id"] == "ws_name")
+            for e in item["evidence"]:
+                if e.get("snapshot"):
+                    e["snapshot"] = e["snapshot"].replace("w3", "w1").replace("demo-wk-3b", "demo-wk-3")
+            window.update(path="workouts[date=2026-10-04].name", value="Base")
+            next(e for e in item["evidence"] if e["id"] == "ws_uuid").update(path="workouts[date=2026-10-04].workout_uuid", value="demo-wk-1")
+            next(e for e in item["evidence"] if e["id"] == "ws_est").update(path="workouts[date=2026-10-04].estimated_duration_seconds", value=2400)
+            item["workout"].update(name="Base", duration_s=2400)
+            item["generated"]["at"] = "2026-10-04T20:00+08:00"  # the run started 18:30
+            item["data_as_of"] = "2026-10-04T07:30+08:00"
+            demo.write_insight("late.json", item)
+            with self.assertRaisesRegex(build.BuildError, "written after the run started"):
+                demo.build()
+
+    def test_citing_a_later_capture_is_rejected(self):
+        with TempDemo() as demo:
+            item = demo.insight("demo-2026-10-07-tempo-pre.json")
+            item["generated"]["at"] = "2026-10-07T07:00+08:00"  # before the 07:30 capture it cites
+            demo.write_insight("demo-2026-10-07-tempo-pre.json", item)
+            with self.assertRaisesRegex(build.BuildError, "after the insight was written"):
+                demo.build()
+
+    def test_unknown_subject_snapshot_is_rejected(self):
+        with TempDemo() as demo:
+            item = demo.insight("demo-2026-10-07-tempo-pre.json")
+            item["subject"]["snapshot_id"] = "ws-2026-10-07-made-up"
+            demo.write_insight("demo-2026-10-07-tempo-pre.json", item)
+            with self.assertRaisesRegex(build.BuildError, "not a captured workout snapshot"):
+                demo.build()
+
+    def test_activity_insight_cannot_claim_pre_run(self):
+        with TempDemo() as demo:
+            item = demo.insight("demo-2026-10-04-base.json")
+            item["kind"] = "pre_run"
+            demo.write_insight("demo-2026-10-04-base.json", item)
+            with self.assertRaisesRegex(build.BuildError, "cannot be pre_run"):
+                demo.build()
+
+
+class SafeCalc(unittest.TestCase):
+    def test_allowed_expressions(self):
+        scope = {"a": 3.0, "b": 4.0, "c": 2}
+        self.assertEqual(safecalc.evaluate("a + b * c", scope), 11.0)
+        self.assertEqual(safecalc.evaluate("round((a + b) / 3, 1)", scope), 2.3)
+        self.assertEqual(safecalc.evaluate("max(a, b, c) - min(a, b)", scope), 1.0)
+        self.assertIs(safecalc.evaluate("a > b", scope), False)
+        self.assertEqual(safecalc.evaluate("-a + abs(-b)", scope), 1.0)
+
+    def test_every_calc_in_the_datasets_still_parses(self):
+        for file in (ROOT / "data").glob("*/insights/*.json"):
+            for ev in json.loads(file.read_text())["evidence"]:
+                if ev["kind"] == "derived":
+                    safecalc.evaluate(ev["calc"], {i: 1.0 for i in ev["from"]})
+
+    def test_rejects_code(self):
+        for bad in ["__import__('os').system('true')", "a.real", "'x' * 3", "(lambda: 1)()", "[a for a in b]",
+                    "round(a, ndigits=1)", "open('f')", "a if b else c", "a ** b", "a < b < c", "a[0]", "", "x"]:
+            with self.subTest(bad=bad), self.assertRaises(safecalc.CalcError):
+                safecalc.evaluate(bad, {"a": 1.0, "b": 2.0, "c": 3.0})
+
+    def test_rejects_division_by_zero_and_non_numbers(self):
+        with self.assertRaises(safecalc.CalcError):
+            safecalc.evaluate("a / b", {"a": 1.0, "b": 0})
+        with self.assertRaises(safecalc.CalcError):
+            safecalc.evaluate("a + 1", {"a": "Tempo"})
+
+    def test_build_rejects_disallowed_calc(self):
+        with TempDemo() as demo:
+            item = demo.insight("demo-2026-10-04-base.json")
+            next(e for e in item["evidence"] if e["id"] == "drift")["calc"] = "__import__('os').getcwd()"
+            demo.write_insight("demo-2026-10-04-base.json", item)
+            with self.assertRaisesRegex(build.BuildError, "calc rejected"):
+                demo.build()
+
+
+class ContextReport(unittest.TestCase):
+    def test_fresh_demo_scenario(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        self.assertEqual(source(site, "coach_plan")["status"], "ok")
+        self.assertEqual(rule(site, "CL-DATA-01")["status"], "clear")
+        self.assertEqual(rule(site, "CL-PLAN-01")["status"], "clear")  # 10/7 has a pre-run insight
+        self.assertEqual(rule(site, "CL-DATA-02")["status"], "triggered")
+        for r in site["context"]["rules"]:
+            self.assertRegex(r["id"], r"^CL-[A-Z]+-\d\d$")
+            self.assertIsInstance(r["version"], int)
+            self.assertTrue(r["source"]["text"] and r["limits"])
+
+    def test_stale_plan_disables_dependent_rule_with_reason(self):
+        site = build.build(DEMO, "demo", log=QUIET, as_of="2026-10-09T08:00+08:00")
+        self.assertEqual(source(site, "coach_plan")["status"], "stale")
+        self.assertEqual(rule(site, "CL-DATA-01")["status"], "triggered")
+        plan_rule = rule(site, "CL-PLAN-01")
+        self.assertEqual(plan_rule["status"], "disabled")
+        self.assertIn("stale", plan_rule["reason"])
+
+    def test_missing_required_field_disables_rules(self):
+        with TempDemo() as demo:
+            (demo.dir / "insights" / "demo-2026-10-07-tempo-pre.json").unlink()  # it cites the dropped file
+            demo.drop_snapshot("get_workout_by_id.demo-wk-3b.json")
+            site = demo.build()
+            coach = source(site, "coach_plan")
+            self.assertEqual(coach["status"], "partial")
+            self.assertIn("2026-10-07", coach["reason"])
+            self.assertEqual(rule(site, "CL-PLAN-01")["status"], "disabled")
+
+    def test_historical_weather_is_not_a_forecast(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        self.assertEqual(source(site, "weather_forecast")["status"], "missing")
+        env = rule(site, "CL-ENV-01")
+        self.assertEqual(env["status"], "disabled")
+        self.assertIn("歷史天氣", env["reason"])
+
+    def test_inbody_rule_does_not_explain_performance(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        bio = rule(site, "CL-BIO-01")
+        self.assertEqual(bio["status"], "triggered")
+        self.assertIn("不用來解釋", bio["alerts"][0]["text"])
+        self.assertIn("未知", source(site, "inbody")["reason"])
+
+    def test_context_report_changes_nothing(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        before = copy.deepcopy({k: v for k, v in site.items() if k != "context"})
+        hashes = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in DEMO.rglob("*.json")}
+        context_report.report(site, build.parse_time(site["as_of"]), build.parse_time)
+        context_report.report(site, build.parse_time("2026-10-20T08:00+08:00"), build.parse_time)
+        self.assertEqual(before, {k: v for k, v in site.items() if k != "context"})
+        self.assertEqual(hashes, {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in DEMO.rglob("*.json")})
+
+    def test_empty_dataset_reports_everything_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "raw").mkdir()
+            (Path(tmp) / "insights").mkdir()
+            site = build.build(Path(tmp), "demo", log=QUIET)
+            self.assertTrue(all(s["status"] == "missing" for s in site["context"]["sources"]))
+            self.assertTrue(all(r["status"] == "disabled" for r in site["context"]["rules"]))
+
+
+class Outputs(unittest.TestCase):
+    def test_real_and_demo_write_to_separate_files(self):
+        self.assertNotEqual(build.default_out("real"), build.default_out("demo"))
+        self.assertEqual(build.default_out("demo").parent.name, "demo")
+
+    def test_add_snapshot_refuses_to_overwrite_a_changed_capture(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import add_snapshot
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "x.json"
+            f.write_text('{"a": 1}')
+            add_snapshot.add(f, "t", {}, "2026-10-06T10:00+08:00", "transcribed", "s")
+            f.write_text('{"a": 2}')
+            with self.assertRaises(SystemExit):
+                add_snapshot.add(f, "t", {}, "2026-10-06T10:00+08:00", "transcribed", "s")
+
+
+if __name__ == "__main__":
+    unittest.main()

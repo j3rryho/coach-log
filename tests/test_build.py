@@ -32,7 +32,7 @@ class DemoBuild(unittest.TestCase):
     def setUpClass(cls):
         cls.site = build.build(DEMO, "demo", log=QUIET)
         cls.snaps = build.Snapshots(DEMO / "raw")
-        cls.insight_file = next((DEMO / "insights").glob("*.json"))
+        cls.insight_file = DEMO / "insights" / "demo-2026-10-04-base.json"
 
     def test_dataset_is_labeled_demo(self):
         self.assertEqual(self.site["dataset"]["kind"], "demo")
@@ -41,7 +41,7 @@ class DemoBuild(unittest.TestCase):
     def test_sections_present(self):
         self.assertGreater(len(self.site["activities"]), 0)
         self.assertEqual(len(self.site["plan"]["days"]), 7)
-        self.assertEqual(len(self.site["insights"]), 1)
+        self.assertEqual(len(self.site["insights"]), 2)
         self.assertIsNotNone(self.site["body"]["latest"])
         self.assertGreater(len(self.site["weeks"]), 0)
 
@@ -59,10 +59,10 @@ class DemoBuild(unittest.TestCase):
         week = self.site["weeks"][0]
         runs = [a for a in self.site["activities"] if a["kind"] == "run" and "2026-09-28" <= a["date"] <= "2026-10-04"]
         self.assertEqual(week["run_count"], len(runs))
-        self.assertAlmostEqual(week["run_distance_m"], sum(a["distance_m"] for a in runs), places=1)
+        self.assertAlmostEqual(week["run_distance_m"], sum(a["distance_m"] or 0 for a in runs), places=1)  # unknown distance is not counted
 
     def test_coach_pace_targets_are_ordered_fast_to_slow(self):
-        tempo = next(d for d in self.site["plan"]["days"] if d["name"] == "Tempo")
+        tempo = next(d for d in self.site["workout_snapshots"] if d["name"] == "Tempo")
         targets = [s["target"] for s in tempo["detail"]["steps"] if s.get("target")]
         for t in targets:
             self.assertLess(t["fast_s_per_km"], t["slow_s_per_km"])

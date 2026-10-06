@@ -3,9 +3,9 @@
   "language": "zh-TW",
   "generated": {
     "by": "示範資料（由 scripts/make_demo.py 產生）",
-    "at": "2026-10-05T07:30+08:00",
+    "at": "2026-10-04T21:30+08:00",
     "method": "合成資料；數字取自 build.py 對示範 FIT 檔的計算。",
-    "note": "這是示範資料，不是真實訓練紀錄。"
+    "note": "這是示範資料，不是真實訓練紀錄；跑完後才寫，所以課表解說屬於回溯解說。"
   },
   "activity": {
     "garmin_activity_id": 900000101,
