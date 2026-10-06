@@ -63,8 +63,8 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 - 活動名稱含行政區（例如 Zhonghe District）：是 Garmin 自動命名，區級位置；**加入全部歷史後，每天固定時段的走路／單車可看出生活作息與常去的區**。網站只在本機；截圖避開訓練日誌。沒有 GPS 路線。
 - HRV 只擷取 90 天；要更長得每 30 天呼叫一次 `get_hrv_trend` 並轉存（回應直接回到對話，不會存檔）。
 - 簡報字型 Microsoft JhengHei；未在 Windows 驗證。
-- **待使用者決定**：簡報第 9 頁含真實 InBody 數值（體重、體脂率、骨骼肌量），課堂上是否公開；見 `docs/DELIVERY.md` §4。
-- `presentation/coach-log-slides.html`（HTML 版 18 頁）仍是 10/6 早上的內容，沒有更新到整合版。
+- **待使用者決定**：簡報第 9 頁含真實夜間 HRV 與跑量、第 10 頁含 InBody 體脂率提醒，課堂上是否公開；見 `docs/DELIVERY.md` §4。
+- `presentation/coach-log-slides.html`（HTML 版 19 頁）：只有第 16 頁「長期趨勢」是新的，其餘仍是 10/6 早上的內容。
 
 ## 未提交變更與注意事項
 

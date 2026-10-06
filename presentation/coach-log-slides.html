@@ -351,7 +351,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <div><h3 class="h">過了就讀不到</h3><p class="body" style="margin-top:12px">Coach 每天重排<br>API 只回當週</p></div>
     </div>
   </div>
-  <div class="pagenum lemon">02 / 18</div>
+  <div class="pagenum lemon">2 / 19</div>
   <aside class="notes">先講問題。Garmin Coach 每天會給我一堂課，但三件事讓我很難從中學到東西：第一，課表只有步驟和一個代碼，像 ANAEROBIC_SPEED，為什麼這樣排沒有說明；第二，課表在 Coach、每一圈的資料在 FIT 檔、天氣和訓練效果在 Connect，要對照得自己翻；第三，Coach 每天重排，API 只給當週，過了那天就讀不到原本的課表。（約 40 秒）</aside>
 </section>
 
@@ -370,7 +370,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <p class="body dim">每一段的時間、配速、心率<br>是否落在目標內、偏多少</p>
     </div>
   </div>
-  <div class="pagenum">03 / 18</div>
+  <div class="pagenum">3 / 19</div>
   <aside class="notes">所以我想要的就是兩個時間點：訓前看懂今天這堂要怎麼跑、目標是什麼；訓後知道有沒有照表、哪一段偏離、偏多少。（約 15 秒）</aside>
 </section>
 
@@ -399,7 +399,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <div style="display:flex;gap:36px;align-items:baseline"><h3 class="h" style="flex:none">每句可追溯</h3><p class="body-sm">AI 的每句話都能展開依據</p></div>
     </div>
   </div>
-  <div class="pagenum lemon">04 / 18</div>
+  <div class="pagenum lemon">4 / 19</div>
   <aside class="notes">目標使用者先是我自己：用 Garmin Coach 備賽的跑者。我的目標賽是 12 月 20 日台北馬拉松半馬，目標 1 小時 32 分 30 秒，這兩個數字是網站從 Garmin 行事曆讀出來的。產品價值是三件事：課前看懂、課後對照、每句話都能追溯。第三點是這個專題最在意的：AI 很容易講得頭頭是道，但數字錯了沒人知道，所以我把「數字」交給程式、把「解讀」交給 AI，而且每一句都要附依據。（約 50 秒）</aside>
 </section>
 
@@ -414,7 +414,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <div><h2 class="t-xl">系統設計</h2><p class="sub dim" style="margin-top:24px;font-weight:700;font-size:44px">本機產生解說，網站只讀靜態檔</p></div>
     </div>
   </div>
-  <div class="pagenum">05 / 18</div>
+  <div class="pagenum">5 / 19</div>
   <aside class="notes">接下來講系統怎麼設計。（約 5 秒）</aside>
 </section>
 
@@ -456,7 +456,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <p class="h3">不碰登入<br>不呼叫 AI</p>
     </div>
   </div>
-  <div class="pagenum invert">06 / 18</div>
+  <div class="pagenum invert">6 / 19</div>
   <aside class="notes">架構從左到右：手錶同步到 Garmin Connect，InBody 體脂計同步到 InBody App，我在 Claude Code 裡接了兩個 MCP——garmin_mcp 和 inbody-api-mcp——帳號登入都在本機。Claude Code 把每次讀到的原始回應存成快照，並記下工具、參數、時間和 sha256；解說也寫成 JSON。接著 build.py（只用 Python 標準函式庫）驗證和計算，輸出一個 site.json。最右邊的網站只讀這個檔，不碰任何登入，也不呼叫 AI。（約 60 秒）</aside>
 </section>
 
@@ -483,7 +483,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <p class="body-sm dim">Claude Code 撰寫<br>推論一律標明是推論</p>
     </div>
   </div>
-  <div class="pagenum">07 / 18</div>
+  <div class="pagenum">7 / 19</div>
   <aside class="notes">這張是整個專題的核心原則。資料分三層：最左邊是 Garmin 原始資料，例如 Coach API 給的衝刺目標是 6.416 和 5.555 公尺每秒；中間是程式計算，build.py 把它排序、換算成每公里 2 分 36 到 3 分，再拿 FIT 每一圈的資料比對，算出 7 趟衝刺全部比目標快；最右邊才是 AI 解讀，例如「衝得比課表更用力，刺激從速度偏向無氧容量」，而且會標明這是推論。（約 50 秒）</aside>
 </section>
 
@@ -507,7 +507,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       </div>
     </div>
   </div>
-  <div class="pagenum invert">08 / 18</div>
+  <div class="pagenum invert">8 / 19</div>
   <aside class="notes">怎麼確保 AI 沒亂講？AI 寫的每一句都要引用依據，依據有五種：Garmin 原始值、程式計算值、程式重算、個人背景（必須寫來源）、以及圖表上的目標值。build.py 逐筆核對，任何一筆對不上就停止建置，不會發布。（約 30 秒）</aside>
 </section>
 
@@ -522,7 +522,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <div class="secnum" style="text-align:right">03</div>
     </div>
   </div>
-  <div class="pagenum lemon">09 / 18</div>
+  <div class="pagenum lemon">9 / 19</div>
   <aside class="notes">接下來是實際畫面，可以的話我直接切到網站展示（展示順序見講稿最後）；網站打不開就用接下來三頁截圖。（約 5 秒）</aside>
 </section>
 
@@ -547,7 +547,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <span class="lbl-sm">03</span><div><p class="h3">每塊都標擷取時間</p><p class="body-sm">Coach 每天會重排</p></div>
     </div>
   </div>
-  <div class="pagenum invert">10 / 18</div>
+  <div class="pagenum invert">10 / 19</div>
   <aside class="notes">首頁最上面是今天的 Coach 課表，跑完會顯示「已完成」並連到那筆活動；右邊是目標賽倒數；下面是 Coach 的本週課表。注意每一塊都標了擷取時間：Coach 每天會重排，所以網站看到的是「擷取當下」的版本。（約 40 秒）</aside>
 </section>
 
@@ -572,7 +572,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <p class="body-sm" style="font-size:21px;line-height:1.5">休息計畫 7 段，FIT 記到 6 段；照實呈現，原因未驗證</p>
     </div>
   </div>
-  <div class="pagenum lemon">11 / 18</div>
+  <div class="pagenum lemon">11 / 19</div>
   <aside class="notes">這是 10/5 晚上的 Sprint。中午我先存了 Coach 的課表快照，晚上跑完再抓 FIT 檔。手錶從課表啟動時，FIT 會內嵌課表步驟，每一圈也會標記屬於哪一步，所以程式可以逐步對照：熱身 5 分 37、緩和 5 分 24 都在目標內；7 趟衝刺平均 2 分 29，最快 2 分 18，全部比目標快端 2 分 36 還快。這張表完全是程式算的，沒有 AI 參與。（約 50 秒）</aside>
 </section>
 
@@ -596,7 +596,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <div class="stat-sm">68</div><p class="h3">筆依據，全部通過<br>build.py 核對</p>
     </div>
   </div>
-  <div class="pagenum invert">12 / 18</div>
+  <div class="pagenum invert">12 / 19</div>
   <aside class="notes">下面是 AI 解說，分三頁：訓後回顧、課表解說、欄位檢查。左邊是展開後的樣子，例如「緩和跑心率接近 VT2」這一句，引用了程式算的緩和心率 157、個人背景的 VT2 155（標明來源是實驗室測驗），還有天氣。AI 可以說明可能的訓練目的，但 Garmin 不公開排課理由，所以凡是推論都寫明是推論。這份 Sprint 解說共 68 筆依據，全部通過核對。（約 60 秒）</aside>
 </section>
 
@@ -611,7 +611,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <div><h2 class="t-xl">實測與限制</h2><p class="sub dim" style="margin-top:24px;font-weight:700;font-size:44px">Garmin Coach 資料到底能讀到什麼</p></div>
     </div>
   </div>
-  <div class="pagenum">13 / 18</div>
+  <div class="pagenum">13 / 19</div>
   <aside class="notes">接著是我實際驗證 MCP 回傳欄位的結果，也是設計上最重要的限制。（約 5 秒）</aside>
 </section>
 
@@ -637,7 +637,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       </table>
     </div>
   </div>
-  <div class="pagenum invert">14 / 18</div>
+  <div class="pagenum invert">14 / 19</div>
   <aside class="notes">課表步驟可以完整讀到；但 API 只回當週，過去的課表讀不到，所以流程必須在上課當天存快照。跑完後 Coach 會立刻重排、換掉 UUID，而且當天那堂的 completed 還是 false，所以不能用它判斷有沒有做。配速目標用公尺每秒，而且 low 和 high 跟直覺相反。InBody 家用機只有摘要欄位有值。這些都寫在網站的「欄位檢查」頁。（約 60 秒）</aside>
 </section>
 
@@ -661,11 +661,39 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <p class="h">只當長期趨勢，<br>不拿來解釋<br>單次訓練表現</p>
     </div>
   </div>
-  <div class="pagenum">15 / 18</div>
+  <div class="pagenum">15 / 19</div>
   <aside class="notes">P1 的兩個功能。上面是 InBody 頁的趨勢：體重、體脂率、骨骼肌量，每個點是當天量測的平均。我特別把限制寫在頁面上：同一天連量，體脂率最多就差 0.7 個百分點，所以小於這個幅度的變化先當誤差；而且身體組成只當長期趨勢的補充，不拿來解釋某一次訓練的表現。下面是每週摘要，由程式從活動清單加總。（約 40 秒）</aside>
 </section>
 
-<!-- ============ 16 測試、隱私、挑戰 ============ -->
+<!-- ============ 16 長期趨勢（10/6 晚上新增） ============ -->
+<section class="slide" data-title="長期趨勢">
+  <div class="frame">
+    <div class="shot" style="grid-column:1/span 8;grid-row:1/span 4">
+      <span class="lbl">訓練熱圖 / 1,481 筆活動・虛線格＝沒擷取</span>
+      <div class="fill"><img src="images/shot-trends-heatmap.png" alt="訓練連續紀錄熱圖，2024-11 到 2026-10"></div>
+    </div>
+    <div class="shot" style="grid-column:1/span 4;grid-row:5/span 4">
+      <span class="lbl">每月跑量 / 今年 vs 去年・滑過看數字</span>
+      <div class="fill"><img src="images/shot-trends-monthly-hover.png" alt="每月跑量今年與去年對照，5 月的提示框"></div>
+    </div>
+    <div class="shot" style="grid-column:5/span 4;grid-row:5/span 4">
+      <span class="lbl">夜間 HRV 90 晚 / 只並排</span>
+      <div class="fill"><img src="images/shot-trends-hrv.png" alt="夜間 HRV 與當天訓練時間"></div>
+    </div>
+    <div class="p ink col between" style="grid-column:9/span 4;grid-row:1/span 5;padding:36px 40px">
+      <span class="lbl">693 天裡</span>
+      <div class="stat">603</div>
+      <p class="body-sm dim">天有跑步或重訓（87%），最長連續 53 天；今年 1/1–10/6 跑量比去年同一段日期少 106 km</p>
+    </div>
+    <div class="p lemon col center" style="grid-column:9/span 4;grid-row:6/span 3;padding:32px 40px">
+      <p class="h">沒擷取≠休息日<br>HRV 只並排，<br>不算相關</p>
+    </div>
+  </div>
+  <div class="pagenum">16 / 19</div>
+  <aside class="notes">長期趨勢頁。我把 Garmin 帳號從 2024 年 11 月第一筆到現在的 1,481 筆活動全部擷取下來。上面是訓練熱圖，一格一天，顏色是跑步加重訓的時間：693 天裡有 603 天有訓練，最長連續 53 天；沒有擷取的日子用虛線格，不會被當成休息日。左下是每月跑量，今年和去年同期比較，滑過去才顯示數字；累計兩年都算到 10/6，日期相同才能比，今年少了 106 公里。右下是夜間 HRV 90 晚和當天訓練時間，只是並排呈現，我沒有計算相關，也不推論誰影響誰。版面參考了 COROS MCP 的儀表板範例，但只畫真的有擷取的資料。（約 60 秒）</aside>
+</section>
+
+<!-- ============ 17 測試、隱私、挑戰 ============ -->
 <section class="slide" data-title="測試、隱私與技術挑戰">
   <div class="frame">
     <div class="p lemon col between" style="grid-column:1/span 4;grid-row:1/span 8;padding:40px">
@@ -692,11 +720,11 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <div class="blockmark" style="color:var(--lemon)"><i></i><i></i><i></i><i></i></div>
     </div>
   </div>
-  <div class="pagenum">16 / 18</div>
+  <div class="pagenum">17 / 19</div>
   <aside class="notes">測試方面，我寫了 17 個 unittest，只用標準函式庫，重點是「竄改會不會被抓到」：改原始快照、改程式計算值、拿掉依據、圖表目標值和依據不符，都會讓建置失敗；也測了空資料。網站在桌面和 375 像素手機寬度下檢查過，沒有橫向捲動。隱私方面：Garmin 和 InBody 都只讀不寫；真實資料不進 git；另外做了一份合成的示範資料，給沒有帳號的人看，也當測試資料。技術挑戰主要是 MCP 回應太大、Coach 每天重排，以及 FIT 檔有重複和未公開的欄位。（約 60 秒）</aside>
 </section>
 
-<!-- ============ 17 現況與下一步 ============ -->
+<!-- ============ 18 現況與下一步 ============ -->
 <section class="slide" data-title="現況與下一步">
   <div class="frame">
     <div class="p ink col center" style="grid-column:1/span 12;grid-row:1/span 2;padding:28px 44px">
@@ -727,11 +755,11 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       </ul>
     </div>
   </div>
-  <div class="pagenum">17 / 18</div>
+  <div class="pagenum">18 / 19</div>
   <aside class="notes">最後整理現況。已完成的都是用真實資料驗證過的：首頁、活動頁的逐步對照、兩份 AI 解說——10/4 的 Base 和 10/5 的 Sprint——還有課表頁、InBody 頁和資料來源頁。示範資料是合成的，只用來展示與測試。還沒完成的是：每天自動擷取課表快照、真正在跑前產生解說（這次的 Sprint 解說是跑完才寫的）、RPE 與訓練筆記，以及部署，部署前要先決定哪些健康資料可以公開。（約 45 秒）</aside>
 </section>
 
-<!-- ============ 18 結語 ============ -->
+<!-- ============ 19 結語 ============ -->
 <section class="slide" data-title="謝謝">
   <div class="frame">
     <div class="p lemon col between" style="grid-column:1/span 8;grid-row:1/span 6;padding:44px">
@@ -747,7 +775,7 @@ body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-off
       <p class="h3" style="font-weight:700">AI 解讀的限制：Garmin 不公開排課理由，AI 只能推論並標明；身體組成不用來推定單次表現的原因。</p>
     </div>
   </div>
-  <div class="pagenum invert">18 / 18</div>
+  <div class="pagenum invert">19 / 19</div>
   <aside class="notes">AI 解讀有它的限制：Garmin 不公開排課理由，AI 只能推論並標明；身體組成也不拿來推定單次表現的原因。謝謝大家，歡迎提問。（約 15 秒）</aside>
 </section>
 

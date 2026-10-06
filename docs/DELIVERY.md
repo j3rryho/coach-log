@@ -29,7 +29,7 @@
 | 舊版（10/6 早上） | `presentation/archive/`（pptx、講稿、15 張截圖；gitignored）、`~/Documents/Vibe-Coding/_backups/coach-log-ignored-2026-10-06.tar.gz` | 已保存 |
 | 講稿 | `presentation/speaker-notes.md`（由 build_deck.js 產生，含逐頁要點與現場展示順序；逐頁口述約 10 分鐘，現場展示時第 7–9 頁改切網站） | 完成 |
 | PDF 備援 | `presentation/2026-10-08-project-demo.pdf`（gitignored；PowerPoint 匯出） | 完成 |
-| HTML 版（18 頁，10/6 早上的內容） | `presentation/coach-log-slides.html` | 保留，未更新 |
+| HTML 版（19 頁） | `presentation/coach-log-slides.html` | 10/6 深夜加入第 16 頁「長期趨勢」；其餘頁仍是 10/6 早上的內容（例如測試數寫 17、沒有課前解說頁） |
 | 產生方式 | 網站在 :8123 執行時：`node presentation/capture.mjs` → `cd presentation && node build_deck.js` | 17 張截圖擷取於 10/6 中午 |
 | 未驗證 | pptx 技能的 `validate.py`（本機 Python 沒有 lxml，未安裝新套件）；Windows 字型 | — |
 
@@ -59,7 +59,7 @@
 | 輸出 | 會出現的個人資料 | 處理 |
 |---|---|---|
 | 網站（真實） | 活動名稱含行政區、心率、配速、InBody 數值、比賽清單；**1,481 筆歷史活動可看出每日作息（固定時段的走路／通勤單車與行政區）**；夜間 HRV | 只在本機；不部署 |
-| 截圖／pptx／PDF | 訓練配速與心率；**InBody 體重、體脂率、骨骼肌量**（第 9 頁趨勢圖與 CL-BIO-01 提醒）；課表 UUID 前 8 碼；活動 ID 出現在第 8 頁計算來源列 | 已避開：比賽行事曆、活動名稱（行政區）、GPS。**InBody 數值是否在課堂公開需使用者決定**；不想公開時把第 9 頁的 shot-body-trend／shot-alerts 換成示範資料截圖（capture.mjs 路由改 `?data=demo#/…`） |
+| 截圖／pptx／PDF | 訓練配速與心率；**InBody 體重、體脂率、骨骼肌量**（第 10 頁 CL-BIO-01 提醒）；**夜間 HRV 90 晚、每月跑量**（第 9 頁趨勢，HTML 版第 16 頁）；課表 UUID 前 8 碼；活動 ID 出現在第 8 頁計算來源列 | 已避開：比賽行事曆、活動名稱（行政區）、GPS。**InBody 數值是否在課堂公開需使用者決定**；不想公開時把第 9 頁的 shot-body-trend／shot-alerts 換成示範資料截圖（capture.mjs 路由改 `?data=demo#/…`） |
 | 講稿 `speaker-notes.md`（已提交） | 課表配速目標、Sprint 的配速；沒有實驗室數值、目標時間、活動 ID | 通過（舊版講稿含 VT2，已移到 gitignored 的 archive/；git 歷史仍有舊版，repo 公開前要處理） |
 | 示範資料（已提交） | 無（合成） | 通過 |
 | 不會出現 | email、帳號、token、Cookie、GPS 路線 | 沒有呼叫 InBody `get_profile`；網站只用 FIT 的 workout／workout_step／lap／session 計算結果（另有一份 device_info 快照只留在本機 `data/real/`，網站不讀） |

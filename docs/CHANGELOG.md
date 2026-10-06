@@ -1,5 +1,19 @@
 # 變更紀錄（CHANGELOG）
 
+## 2026-10-06 深夜（branch `feat/integration-1008`，簡報加入趨勢頁）
+
+### 修改
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| PowerPoint 第 9 頁改為「長期趨勢」，原第 9 頁的情境提醒併入第 10 頁「情境提醒與限制」，仍是 12 頁 | `presentation/build_deck.js`、`speaker-notes.md` | 趨勢頁（熱圖、今年 vs 去年、HRV）進簡報；保持 10–12 頁 | PowerPoint 匯出 PDF 逐頁看第 3、9、10、12 頁 |
+| 第 3 頁流程、第 11 頁測試數（58）、第 12 頁現況、現場展示順序 | 同上 | 與目前網站一致 | 同上 |
+| HTML 版加第 16 頁「長期趨勢」，共 19 頁 | `presentation/coach-log-slides.html` | 依使用者要求兩份簡報都加 | App 內建瀏覽器：16/19、3 張截圖載入、無溢出 |
+
+### 刪除
+
+PowerPoint 舊第 9 頁的 InBody 趨勢小圖（身體組成改在第 3 頁流程與網站現場展示說明）。
+
 ## 2026-10-06 深夜（branch `feat/integration-1008`，趨勢頁長條圖互動）
 
 ### 修改
