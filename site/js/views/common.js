@@ -94,10 +94,69 @@ export function section(title, ...children) {
 
 const LAYERS = {
   raw: ['Garmin 原始資料', '直接來自 MCP 快照，只做單位換算與排序'],
-  calc: ['程式計算', 'build.py 由原始資料計算（加總、配速、是否在目標內）'],
-  ai: ['AI 解讀', 'Claude Code 撰寫；每句引用依據，由 build.py 核對'],
+  calc: ['程式計算', 'build.py 由原始資料計算（加總、配速、是否在目標內、配對）'],
+  rule: ['規則判斷', 'context_report.py 依規則與資料狀態產生的附加提醒；不修改課表或快照'],
+  ai: ['AI 推論', 'Claude Code 預先撰寫；build.py 核對引用的來源與綁定數值，推論本身未經證明'],
+  personal: ['個人觀察', '使用者自己記錄（例如 RPE、感受），沒有儀器量測'],
   inbody: ['InBody 原始資料', '直接來自 InBody MCP 快照'],
 };
+
+export const PAIRING = {
+  confirmed: ['已確認配對', 'ok', 'FIT 內嵌課表的名稱與步驟結構和這天的 Coach 快照一致'],
+  candidate: ['候選配對', 'warn', '只有同一天等部分依據；不當作已完成這堂課'],
+  unmatched: ['未配對', 'off', ''],
+  upcoming: ['尚未進行', '', ''],
+};
+
+export const BASIS = {
+  same_date: '同一天',
+  snapshot_before_start: '快照擷取於跑步前',
+  snapshot_after_start: '快照擷取於跑步後',
+  fit_workout_name: 'FIT 內嵌課表名稱相同',
+  fit_step_structure: 'FIT 步驟結構相同（時長／重複次數）',
+  fit_embedded_workout_only: '只有 FIT 內嵌課表',
+};
+
+export const ISSUE = {
+  no_snapshot_for_date: '這天沒有 Coach 課表快照：課表未知（不代表休息日或輕鬆跑）',
+  no_activity_found: '這天沒有找到跑步紀錄',
+  no_fit_workout: 'FIT 沒有內嵌課表（不是從課表啟動，或沒有 FIT 快照）',
+  fit_name_differs: 'FIT 內嵌課表名稱和 Coach 快照不同',
+  fit_steps_differ: 'FIT 步驟和 Coach 快照不一致',
+  snapshot_without_steps: 'Coach 快照沒有步驟明細',
+  only_post_run_snapshot: '只有跑步後的快照，可能已被 Coach 重排',
+  snapshot_already_confirmed: '這份快照已確認配給同一天的另一筆跑步',
+};
+
+export function pairingPill(pairing) {
+  if (!pairing) return null;
+  const [label, tone, title] = PAIRING[pairing.status] ?? [pairing.status, ''];
+  return h('span', { class: ['pill', tone], title: title || [...pairing.issues.map((i) => ISSUE[i] ?? i)].join('；') }, label);
+}
+
+/** Status, basis and issues of one pairing, in words. */
+export function pairingDetail(pairing) {
+  return h(
+    'div',
+    { class: 'pairing' },
+    pairingPill(pairing),
+    pairing.basis.length > 0 && h('span', {}, `依據：${pairing.basis.map((b) => BASIS[b] ?? b).join('、')}`),
+    pairing.issues.length > 0 && h('span', { class: 'muted' }, pairing.issues.map((i) => ISSUE[i] ?? i).join('；')),
+    pairing.multiple_runs_that_day && h('span', { class: 'muted' }, '這天有多筆跑步'),
+    pairing.uuid_changed && h('span', { class: 'muted' }, '這天的課表 UUID 在不同擷取間改變過')
+  );
+}
+
+export const INSIGHT_KIND = {
+  pre_run: ['課前解說', 'accent', '跑步前依當時的課表快照撰寫'],
+  post_run: ['訓後回顧', '', '跑步後依活動資料撰寫'],
+  retrospective: ['回溯解說', 'warn', '跑步後才寫的課表解說，不是跑前預測'],
+};
+
+export function insightKindPill(kind) {
+  const [label, tone, title] = INSIGHT_KIND[kind] ?? [kind, '', ''];
+  return h('span', { class: ['pill', tone], title }, label);
+}
 
 /** Small tag saying which layer a block comes from: raw data, program output, or AI interpretation. */
 export function layer(kind) {
@@ -114,11 +173,11 @@ export function taggedSection(title, kinds, ...children) {
   );
 }
 
-/** One-line legend for the three layers, shown where they meet. */
-export function layerLegend() {
+/** Legend for the data layers, shown where they meet. */
+export function layerLegend(kinds = ['raw', 'calc', 'ai']) {
   return h(
     'p',
     { class: 'note', style: 'display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center' },
-    ['raw', 'calc', 'ai'].map((k) => h('span', { style: 'display:inline-flex;gap:6px;align-items:center' }, layer(k), LAYERS[k][1]))
+    kinds.map((k) => h('span', { style: 'display:inline-flex;gap:6px;align-items:center' }, layer(k), LAYERS[k][1]))
   );
 }

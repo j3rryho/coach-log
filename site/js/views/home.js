@@ -10,10 +10,9 @@ import {
   span,
   stamp,
   timeOfDay,
-  todayIso,
   weekday,
 } from '../format.js';
-import { layer, sourceNote, taggedSection } from './common.js';
+import { insightKindPill, layer, pairingPill, sourceNote, taggedSection } from './common.js';
 
 const FILTERS = [
   ['all', '全部'],
@@ -23,16 +22,17 @@ const FILTERS = [
 let filter = 'all';
 
 export function renderHome(ctx) {
-  const today = todayIso();
+  const today = ctx.today;
   return {
     title: '',
-    node: h('div', {}, demoBanner(ctx), hero(ctx, today), week(ctx, today), weekly(ctx), log(ctx)),
+    node: h('div', {}, demoBanner(ctx), hero(ctx, today), alerts(ctx), week(ctx, today), weekly(ctx), log(ctx)),
   };
 }
 
 function demoBanner(ctx) {
   if (ctx.site.dataset.kind !== 'demo') return null;
-  return h('div', { class: 'banner', role: 'note' }, '目前顯示的是示範資料：合成、去識別化，不是真實訓練紀錄。真實資料只在本機建置（python3 build.py）。');
+  return h('div', { class: 'banner', role: 'note' }, '目前顯示的是示範資料：合成、去識別化，不是真實訓練紀錄，也不是真實的跑前預測。',
+    ctx.site.dataset.scenario ? ` 情境：${ctx.site.dataset.scenario}（基準時間 ${stamp(ctx.site.as_of)}）。` : '');
 }
 
 // ── Today + race ───────────────────────────────────────────────────────
@@ -46,33 +46,67 @@ function todayCard(ctx, today) {
   const day = ctx.planDays.get(today) ?? days.find((d) => d.date > today);
   if (!day) {
     return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'Garmin Coach'),
-      h('h1', {}, '沒有可用的課表快照'), h('p', { class: 'muted' }, '需要先擷取當週的 Coach 課表。'));
+      h('h1', {}, '沒有今天的課表快照'), h('p', { class: 'muted' }, '課表未知（不代表休息日）；需要先擷取當週的 Coach 課表。'));
   }
+  const snap = ctx.snapshots.get(day.snapshot_id);
   const isToday = day.date === today;
   const eyebrow = `${isToday ? '今天' : '下一堂'} · ${dayLabel(day.date)}`;
-  if (day.rest) {
+  if (snap.rest) {
     return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, eyebrow), h('h1', {}, '休息日'),
-      h('p', { class: 'muted' }, `Coach 排課代碼 ${day.workout_type}`));
+      h('p', { class: 'muted' }, `Coach 排課代碼 ${snap.workout_type}`),
+      h('p', { class: 'note' }, `課表擷取於 ${stamp(snap.captured_at)}`));
   }
-  const detail = day.detail;
-  const done = ctx.site.activities.find((a) => a.date === day.date && a.kind === 'run');
+  const detail = snap.detail;
+  const pairs = (ctx.pairingsByDate.get(day.date) ?? []).filter((p) => p.activity_id);
+  const confirmed = pairs.find((p) => p.status === 'confirmed');
+  const done = confirmed && ctx.activities.get(String(confirmed.activity_id));
+  const pre = ctx.site.insights.find((i) => i.meta.kind === 'pre_run' && i.meta.date === day.date);
   return h(
     'a',
     { class: 'card today', href: done ? `#/activity/${done.id}` : `#/plan/${day.date}` },
     h('div', { class: 'eyebrow' }, `${eyebrow} · Garmin Coach`),
-    h('h1', {}, day.name),
+    h('h1', {}, snap.name),
     detail?.description && h('div', { class: 'desc' }, detail.description),
     h(
       'div',
       { class: 'kv' },
-      h('span', {}, '預估 ', h('b', {}, span(day.estimated_duration_s))),
+      h('span', {}, '預估 ', h('b', {}, span(snap.estimated_duration_s))),
       detail && h('span', {}, '預估訓練效果 ', h('b', {}, `${garminLabel(detail.training_effect_label)} ${detail.estimated_training_effect}`)),
-      h('span', { class: 'mono' }, day.workout_type)
+      h('span', { class: 'mono' }, snap.workout_type)
     ),
     done
-      ? h('p', { class: 'note' }, h('span', { class: 'pill ok' }, '已完成'), ` ${done.name} · ${km(done.distance_m, 2)} km · 看課表 vs 實際 →`)
-      : h('p', { class: 'note' }, '看課表步驟 →'),
-    h('p', { class: 'note' }, `課表擷取於 ${stamp(ctx.site.plan.captured_at)}；Coach 每天會重排，之後可能已變動。`)
+      ? h('p', { class: 'note' }, pairingPill(confirmed), ` ${done.name} · ${km(done.distance_m, 2)} km · 看課表 vs 實際 →`)
+      : pairs.length
+        ? h('p', { class: 'note' }, pairingPill(pairs[0]), ' 同一天有跑步，但沒有確認是這堂課 →')
+        : h('p', { class: 'note' }, pre ? [insightKindPill('pre_run'), ' 看課表步驟與課前解說 →'] : '看課表步驟（還沒有課前解說）→'),
+    h('p', { class: 'note' }, `課表擷取於 ${stamp(snap.captured_at)}；Coach 每天會重排，之後可能已變動。`)
+  );
+}
+
+// ── Context reminders (rules) ──────────────────────────────────────────
+
+function alerts(ctx) {
+  const report = ctx.site.context;
+  const fired = report.rules.filter((r) => r.status === 'triggered');
+  const disabled = report.rules.filter((r) => r.status === 'disabled');
+  const sources = report.sources.filter((s) => s.status !== 'ok');
+  return taggedSection(
+    '情境提醒',
+    ['rule'],
+    h(
+      'div',
+      { class: 'card' },
+      fired.length
+        ? fired.slice(0, 4).map((r) => r.alerts.slice(0, 1).map((a) => h('div', { class: ['alert', a.level === 'info' && 'info'] }, h('b', {}, `${r.id} `), a.text)))
+        : h('p', { style: 'margin:0' }, '目前沒有觸發的提醒。'),
+      h(
+        'p',
+        { class: 'note' },
+        `${fired.length} 條觸發、${disabled.length} 條因資料不足停用；${sources.length} 個資料源不是最新或不完整。`,
+        h('a', { href: '#/sources' }, '看資料狀態與全部規則 →')
+      ),
+      h('p', { class: 'note' }, report.note)
+    )
   );
 }
 
@@ -112,39 +146,37 @@ function raceCard(ctx, today) {
 function week(ctx, today) {
   const plan = ctx.site.plan;
   if (!plan) return null;
-  const doneByDate = new Map();
-  for (const a of ctx.site.activities) {
-    if (a.kind !== 'run') continue;
-    doneByDate.set(a.date, (doneByDate.get(a.date) ?? 0) + a.distance_m);
-  }
   return h(
     'section',
     { class: 'section' },
     h(
       'div',
       { class: 'section-head' },
-      h('h2', {}, 'Coach 課表'),
+      h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('h2', {}, 'Coach 課表'), layer('raw')),
       h('span', { class: 'muted', style: 'font-size:13px' }, `${plan.name} · 擷取於 ${stamp(plan.captured_at)}`)
     ),
     h(
       'div',
       { class: 'week', role: 'list' },
       plan.days.map((day) => {
-        const done = doneByDate.get(day.date);
+        const snap = ctx.snapshots.get(day.snapshot_id);
+        const pairs = (ctx.pairingsByDate.get(day.date) ?? []).filter((p) => p.activity_id);
+        const confirmed = pairs.find((p) => p.status === 'confirmed');
+        const pre = ctx.site.insights.some((i) => i.meta.kind === 'pre_run' && i.meta.date === day.date);
         const body = [
           h('span', { class: 'd' }, `${day.date.slice(5).replace('-', '/')} 週${weekday(day.date)}`),
-          h('span', { class: 'w' }, day.rest ? '休息' : day.name),
-          !day.rest && h('span', { class: 'm' }, span(day.estimated_duration_s)),
-          !day.rest && day.detail?.description && h('span', { class: 'm mono' }, day.detail.description),
-          done && h('span', { class: 'pill ok' }, `完成 ${km(done)} km`),
+          h('span', { class: 'w' }, snap.rest ? '休息' : snap.name),
+          !snap.rest && h('span', { class: 'm' }, span(snap.estimated_duration_s)),
+          !snap.rest && snap.detail?.description && h('span', { class: 'm mono' }, snap.detail.description),
+          confirmed ? pairingPill(confirmed) : pairs.length ? pairingPill(pairs[0]) : null,
+          pre && insightKindPill('pre_run'),
+          day.uuids_seen.length > 1 && h('span', { class: 'm', title: '這天的課表在不同擷取之間換過 UUID' }, `改過 ${day.uuids_seen.length - 1} 次`),
         ];
-        const cls = ['day', day.date === today && 'is-today', day.rest && 'is-rest'];
-        return day.rest
-          ? h('div', { class: cls, role: 'listitem' }, body)
-          : h('a', { class: cls, role: 'listitem', href: `#/plan/${day.date}` }, body);
+        const cls = ['day', day.date === today && 'is-today', snap.rest && 'is-rest'];
+        return h('a', { class: cls, role: 'listitem', href: `#/plan/${day.date}` }, body);
       })
     ),
-    h('p', { class: 'note' }, 'Garmin Coach 每天早上重排，API 只回傳當週；過去的課要在當天存快照才留得住。')
+    h('p', { class: 'note' }, 'Garmin Coach 每天凌晨重排，API 只回傳當週；過去的課要在當天存快照才留得住。每份快照都保留，點進去可以看歷次版本。')
   );
 }
 
@@ -186,7 +218,10 @@ function weekly(ctx) {
         )
       )
     ),
-    h('p', { class: 'note' }, '由活動清單加總（週一到週日）；本週可能還沒結束。跑步含田徑場與跑步機；通勤單車不列入。')
+    weeks.some((w) => w.missing_values) &&
+      h('p', { class: 'note' }, '有活動缺少距離或時間：缺的值不當作 0，加總只含有數值的活動（各週缺漏筆數見活動日誌的「距離未知」）。'),
+    weeks.some((w) => w.other_count) && h('p', { class: 'note' }, '類型未知的活動不計入跑步或重訓。'),
+    h('p', { class: 'note' }, '由活動清單加總（週一到週日，Asia/Taipei）；本週可能還沒結束。跑步含田徑場與跑步機；通勤單車不列入。')
   );
 }
 
@@ -227,7 +262,7 @@ function entry(ctx, a) {
   const insight = a.insight && ctx.insights.get(a.insight);
   const meta =
     a.kind === 'run'
-      ? [timeOfDay(a.start_local), `${km(a.distance_m, 2)} km`, clock(a.duration_s), `${pace(a.pace_s_per_km)} /km`, `心率 ${bpm(a.avg_hr)}`]
+      ? [timeOfDay(a.start_local), a.distance_m === null ? '距離未知' : `${km(a.distance_m, 2)} km`, clock(a.duration_s), `${pace(a.pace_s_per_km)} /km`, `心率 ${bpm(a.avg_hr)}`]
       : [timeOfDay(a.start_local), clock(a.duration_s), `心率 ${bpm(a.avg_hr)}`];
   return h(
     'a',
@@ -243,8 +278,13 @@ function entry(ctx, a) {
       'div',
       { class: 'side' },
       insight && h('span', { class: 'pill accent' }, 'AI 解說'),
-      insight && h('span', { class: 'pill' }, `課表 ${insight.workout.name}`),
+      a.pairing && a.pairing.status !== 'unmatched' && pairingPill(a.pairing),
+      a.pairing?.issues.includes('no_snapshot_for_date') &&
+        (a.pairing.basis.includes('fit_embedded_workout_only')
+          ? h('span', { class: 'pill', title: '沒有 Coach 課前快照，只有 FIT 內嵌（手錶執行）的課表' }, '只有 FIT 課表')
+          : h('span', { class: 'pill', title: '這天沒有 Coach 課表快照；不推定為休息日或輕鬆跑' }, '課表未知')),
       !insight && a.has_analysis && h('span', { class: 'pill' }, '可逐步對照'),
+      !a.type_known && h('span', { class: 'pill warn', title: `Garmin 類型 ${a.type}` }, '類型未知'),
       a.race && h('span', { class: 'pill warn' }, '比賽')
     )
   );

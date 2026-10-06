@@ -1,5 +1,10 @@
 # 交接（HANDOFF）
 
+> **整合版進行中（2026-10-06 12:00）**：分支 `feat/integration-1008`（從 `feat/gae265-demo` 的 `e5be6c9` 開出）。
+> 階段 1 已提交 `25bdfb1`：schema 3 建置層（課表快照、配對狀態、課前解說、情境報告、受限算式），49 項測試通過。
+> **網站前端尚未更新到 schema 3**：在下一個 commit 之前，網站會顯示「schema_version 不符」。輸出改到 `site/data/<real|demo>/site.json`。
+> 備份：`~/Documents/Vibe-Coding/_backups/`（training-advisor 工作樹、coach-log 被忽略的真實資料與舊 pptx）。下方舊內容待本階段結束時改寫。
+
 最後更新：2026-10-06 07:50（+08:00）· 階段 3：網站與簡報 P0 完成，文件已整理
 
 - **專案位置**：`~/Documents/Vibe-Coding/coach-log`（macOS，使用者 se-iauho；2026-10-06 從 `~/Downloads/coach-log` 搬來，舊路徑已不存在）

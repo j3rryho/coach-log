@@ -1,6 +1,6 @@
 import { h } from '../dom.js';
-import { bpm, clock, dayLabel, garminLabel, km, pace, span, timeOfDay } from '../format.js';
-import { layer, layerLegend, sourceNote, taggedSection, targetText } from './common.js';
+import { bpm, clock, dayLabel, garminLabel, km, pace, span, stamp, timeOfDay } from '../format.js';
+import { insightKindPill, layer, layerLegend, pairingDetail, sourceNote, taggedSection, targetText } from './common.js';
 import { insightTabs, sources } from './insight.js';
 import { lapChart } from './chart.js';
 
@@ -32,7 +32,8 @@ export function renderActivity(ctx, id) {
       back(),
       header(a, detail),
       stats(a),
-      insight || analysis?.workout ? layerLegend() : null,
+      insight || analysis?.workout ? layerLegend(['raw', 'calc', 'ai', 'personal']) : null,
+      pairingBlock(ctx, a),
       insight ? coachBlock(ctx, insight) : null,
       planVsActual(ctx, a, detail),
       analysis?.laps?.length ? lapsBlock(ctx, detail, insight) : null,
@@ -65,9 +66,10 @@ function header(a, detail) {
       { class: 'sub' },
       h('span', {}, `${dayLabel(a.date)} ${timeOfDay(a.start_local)}`),
       a.race && h('span', { class: 'pill warn' }, '比賽'),
+      !a.type_known && h('span', { class: 'pill warn' }, `類型未知（Garmin：${a.type}）；不推定為跑步或輕鬆跑`),
       s?.training_effect_label && h('span', { class: 'pill' }, `${garminLabel(s.training_effect_label)} ${s.training_effect.toFixed(1)}`),
       s?.training_load && h('span', {}, `訓練負荷（Training Load）${Math.round(s.training_load)}`),
-      s?.rpe && h('span', {}, `自覺強度（RPE）${s.rpe}/10`),
+      s?.rpe && h('span', { style: 'display:inline-flex;gap:6px;align-items:center' }, layer('personal'), `自覺強度（RPE）${s.rpe}/10`),
       w && h('span', {}, `${w.temp_c}°C · 露點 ${w.dew_point_c}°C · 濕度 ${w.humidity}%`)
     )
   );
@@ -81,7 +83,7 @@ function stats(a) {
   const tiles =
     a.kind === 'run'
       ? [
-          stat('距離', km(a.distance_m, 2), 'km'),
+          stat('距離', km(a.distance_m, 2), a.distance_m === null ? '未知' : 'km'),
           stat('時間', clock(a.duration_s)),
           stat('配速（Pace）', pace(a.pace_s_per_km), '/km'),
           stat('平均心率（Avg HR）', bpm(a.avg_hr), 'bpm'),
@@ -94,6 +96,25 @@ function stats(a) {
           stat('熱量', a.calories ? Math.round(a.calories) : '—', 'kcal'),
         ];
   return h('div', { class: 'stats' }, tiles);
+}
+
+function pairingBlock(ctx, a) {
+  const p = a.pairing;
+  if (!p) return null;
+  const snap = p.snapshot_id && ctx.snapshots.get(p.snapshot_id);
+  return taggedSection(
+    '這筆活動配對的 Coach 課表',
+    ['calc'],
+    h(
+      'div',
+      { class: 'card' },
+      pairingDetail(p),
+      snap
+        ? h('p', { class: 'note' }, h('a', { href: `#/plan/${p.date}/${encodeURIComponent(snap.id)}` },
+            `Coach 快照：${snap.name ?? '休息'} · 擷取於 ${stamp(snap.captured_at)} →`))
+        : h('p', { class: 'note' }, '沒有可配對的 Coach 快照；這天的課表未知。')
+    )
+  );
 }
 
 function coachBlock(ctx, insight) {
@@ -114,9 +135,9 @@ function coachBlock(ctx, insight) {
       h(
         'ol',
         { class: 'steps' },
-        w.steps.map((step, i) => h('li', { class: 'step' }, h('span', { class: 'k' }, `步驟 ${i + 1}`), h('span', { class: 't' }, step.label)))
+        w.steps.map((step, i) => h('li', { class: 'step' }, h('span', { class: 'k' }, step.repeat ? `重複 ×${step.repeat}` : `步驟 ${i + 1}`), h('span', { class: 't' }, step.label)))
       ),
-      h('p', { class: 'note' }, `課表來源：${w.source_label}`),
+      h('p', { class: 'note' }, `課表來源：${w.source_label}${w.source === 'fit_embedded' ? '（手錶實際執行的版本，不是課前 Coach 快照）' : ''}`),
       sources(ctx, insight, w.evidence)
     ),
     h(
@@ -283,12 +304,15 @@ function insightBlock(ctx, insight) {
   return taggedSection(
     'AI 解說',
     ['ai'],
-    h('p', { class: 'note', style: 'margin-top:-6px' }, `${g.by} · ${g.at.replace('T', ' ')} · ${insight.evidence.length} 筆依據都已由 build.py 比對`),
+    h('p', { class: 'note', style: 'margin-top:-6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center' },
+      insightKindPill(insight.meta.kind), insight.meta.briefing_kind && insightKindPill(insight.meta.briefing_kind),
+      `${g.by} · 寫於 ${stamp(insight.meta.written_at)} · ${insight.evidence.length} 筆依據已由 build.py 核對來源與綁定數值`),
+    g.update_note && h('p', { class: 'note' }, `更新：${g.update_note}`),
     g.note && h('p', { class: 'note' }, g.note),
     h(
       'p',
       { class: 'note' },
-      'AI 可以說明「可能的訓練目的」，但 Garmin 不公開排課理由；凡是推論都會寫明。'
+      'AI 可以說明「可能的訓練目的」，但 Garmin 不公開排課理由；凡是推論都會寫明。核對通過只代表引用的數值正確，不代表推論一定對。'
     ),
     insightTabs(ctx, insight),
     h('p', { class: 'note' }, g.method)

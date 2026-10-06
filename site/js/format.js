@@ -21,12 +21,14 @@ export function clock(seconds) {
 
 /** 2640 → "44 分", 10 → "10 秒" */
 export function span(seconds) {
+  if (seconds === null || seconds === undefined) return '—';
   if (seconds < 60) return `${Math.round(seconds)} 秒`;
   const minutes = seconds / 60;
   return Number.isInteger(minutes) ? `${minutes} 分` : clock(seconds);
 }
 
 export function km(meters, digits = 1) {
+  if (meters === null || meters === undefined) return '—';
   return (meters / 1000).toFixed(digits);
 }
 
@@ -40,9 +42,9 @@ export function dateOf(isoDate) {
   return new Date(y, m - 1, d);
 }
 
+/** Today in Asia/Taipei (the project's time zone), whatever the viewer's clock zone is. */
 export function todayIso() {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 }
 
 /** "2026-10-04" → "10/4（日）" */

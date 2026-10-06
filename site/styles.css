@@ -1094,3 +1094,107 @@ tr.off-plan td {
     flex-wrap: wrap;
   }
 }
+
+/* ── schema 3: rule / personal layers, pairing, context report ─────────── */
+
+.layer.rule {
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+
+.layer.personal {
+  background: transparent;
+  border: 1px dashed var(--muted);
+  color: var(--ink-2);
+}
+
+a.pill {
+  text-decoration: none;
+}
+
+.pairing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.status-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.status-list > li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+
+.status-list .top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  font-weight: 600;
+}
+
+.status-list p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.status-list .meta {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.alert {
+  border-left: 3px solid var(--warn);
+  padding: 6px 10px;
+  margin-top: 8px;
+  background: var(--warn-wash);
+  border-radius: 0 8px 8px 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.alert.info {
+  border-left-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.history td.current {
+  font-weight: 600;
+}
+
+.segments {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.segments li {
+  display: grid;
+  grid-template-columns: 7em 1fr;
+  gap: 4px 12px;
+}
+
+.segments .seg-label {
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .segments li {
+    grid-template-columns: 1fr;
+  }
+}
