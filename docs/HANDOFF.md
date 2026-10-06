@@ -26,7 +26,7 @@
 | `derived` 算式改用白名單解析（`safecalc.py`），不再 `eval` | 完成 | |
 | 網站：課表頁、首頁提醒、活動頁配對、來源與限制頁 | 完成 | 桌面＋375 px、鍵盤（分頁方向鍵）、空資料、載入失敗都在瀏覽器檢查 |
 | 簡報更新（pptx 12 頁＋講稿＋PDF） | 完成 | 舊版在 `presentation/archive/`；PowerPoint 匯出 PDF 逐頁檢查；pptx `validate.py` 未執行（無 lxml） |
-| 趨勢頁（熱圖、運動類型雙環、每週跑量） | 完成（10/6 傍晚） | 參考 COROS MCP 範例；HRV 類圖表需新資料，未做 |
+| 趨勢頁＋全部歷史活動＋HRV | 完成（10/6 晚上） | 1,481 筆活動（2024-11-13 起）、HRV 90 天；HRV 只並排呈現，不算相關 |
 | P1：行程衝突、本機 RPE／筆記、完整歷史快照檢視 | 未開始 | 歷史快照：課表頁已能看每一版 |
 | 部署 | 受阻（需使用者決定） | 涉及對外公開與健康資料；不可自行部署 |
 
@@ -34,7 +34,7 @@
 
 ```bash
 cd ~/Documents/Vibe-Coding/coach-log
-python3 -m unittest discover -s tests    # 53 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
+python3 -m unittest discover -s tests    # 55 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
 python3 build.py --dataset demo          # → site/data/demo/site.json（任何電腦都能跑）
 python3 build.py                         # → site/data/real/site.json（需要本機 data/real/）
 node serve.mjs 8123                      # http://localhost:8123 （真實）、http://localhost:8123/?data=demo （示範）
@@ -59,7 +59,8 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 - 10/8 Tempo：步驟加總 59 分、Garmin 預估 56 分，差 3 分的原因未驗證。
 - 10/5 Sprint：計畫 7 段休息，FIT 只有 6 段，原因未驗證。
 - FIT `zones_target` 仍記錄 Max HR 190／%Max，與 Connect 區間不一致；原因未驗證。
-- 活動名稱含行政區（例如 Zhonghe District）：是 Garmin 自動命名，區級位置；網站與截圖會顯示。沒有 GPS 路線。
+- 活動名稱含行政區（例如 Zhonghe District）：是 Garmin 自動命名，區級位置；**加入全部歷史後，每天固定時段的走路／單車可看出生活作息與常去的區**。網站只在本機；截圖避開訓練日誌。沒有 GPS 路線。
+- HRV 只擷取 90 天；要更長得每 30 天呼叫一次 `get_hrv_trend` 並轉存（回應直接回到對話，不會存檔）。
 - 簡報字型 Microsoft JhengHei；未在 Windows 驗證。
 - **待使用者決定**：簡報第 9 頁含真實 InBody 數值（體重、體脂率、骨骼肌量），課堂上是否公開；見 `docs/DELIVERY.md` §4。
 - `presentation/coach-log-slides.html`（HTML 版 18 頁）仍是 10/6 早上的內容，沒有更新到整合版。

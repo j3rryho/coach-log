@@ -25,6 +25,8 @@
   --cat-3: #8fb8ea;
   --cat-4: #eb6834;
   --cat-5: #9a9890;
+  --cat-6: #b8901a;
+  --cat-7: #7a9a4e;
   /* heatmap: training minutes, light → dark */
   --heat-1: #cfe7df;
   --heat-2: #8ccab5;
@@ -66,6 +68,8 @@
     --cat-3: #2a5a8f;
     --cat-4: #d95926;
     --cat-5: #77756d;
+    --cat-6: #d4ab3a;
+    --cat-7: #94b866;
     --heat-1: #1f5446;
     --heat-2: #2a7d63;
     --heat-3: #3aa886;

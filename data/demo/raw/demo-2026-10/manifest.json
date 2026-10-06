@@ -195,6 +195,17 @@
       "sha256": "5e8976297de3af8c3e019746cd48d9b52465e503a407ff23bbacb933c01160fd"
     },
     {
+      "file": "get_hrv_trend.json",
+      "tool": "get_hrv_trend",
+      "args": {
+        "start_date": "2026-09-08",
+        "end_date": "2026-10-07"
+      },
+      "fetched_at": "2026-10-07T07:30+08:00",
+      "capture": "synthetic",
+      "sha256": "603acf350a0fcd21c92bf92eff78074103fcfee7bdcc8256b1e70a118b32ad69"
+    },
+    {
       "file": "inbody.list_scans.json",
       "tool": "list_scans",
       "args": {

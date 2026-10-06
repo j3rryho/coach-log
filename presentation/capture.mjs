@@ -44,6 +44,13 @@ const SHOTS = [
   ['shot-body-trend', '#/body', 'desktop', SEC('趨勢')],
   ['shot-demo-pairs', '?data=demo#/plan/2026-10-04', 'desktop', SEC('課表 ↔ 活動配對')],
   ['shot-demo-log', '?data=demo#/', 'desktop', `return document.querySelector('.log');`, 640],
+  ['shot-trends-heatmap', '#/trends', 'desktop', SEC('訓練連續紀錄')],
+  ['shot-trends-balance', '#/trends', 'desktop', SEC('運動類型平衡')],
+  ['shot-trends-monthly', '#/trends', 'desktop', SEC('每月跑量')],
+  ['shot-trends-weekly', '#/trends', 'desktop', SEC('每週跑量')],
+  ['shot-trends-hrv', '#/trends', 'desktop', SEC('夜間 HRV')],
+  ['shot-trends-weekday', '#/trends', 'desktop', SEC('星期幾的 HRV')],
+  ['shot-trends-mobile', '#/trends', 'mobile', `return document.querySelector('main');`, 844],
   ['shot-mobile-plan', '#/plan/2026-10-08', 'mobile', `return document.querySelector('main');`, 844],
 ];
 const VIEWPORTS = {

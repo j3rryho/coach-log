@@ -188,6 +188,15 @@ def files():
         scans.append({"datetime": f"{date}T07:30:00", "weight_kg": str(wt), "bmi": str(round(wt / 1.72 ** 2, 1)), "percent_body_fat": str(pbf),
                       "skeletal_muscle_mass_kg": str(smm), "body_fat_mass_kg": str(round(wt * pbf / 100, 1)),
                       "total_body_water_kg": str(round(wt * 0.6, 1)), "equipment": "H20N"})
+    hrv = []
+    for i in range(30):  # synthetic nightly HRV, 9/8–10/7
+        day = (build.dt.date(2026, 9, 8) + build.dt.timedelta(days=i)).isoformat()
+        avg = 60 + (i * 7) % 11 - (6 if i % 9 == 4 else 0)
+        hrv.append({"date": day, "last_night_avg_hrv_ms": avg, "weekly_avg_hrv_ms": 62, "last_night_5min_high_hrv_ms": avg + 20,
+                    "status": "UNBALANCED" if i % 9 == 4 else "BALANCED", "feedback": "DEMO"})
+    out["get_hrv_trend.json"] = ("get_hrv_trend", {"start_date": "2026-09-08", "end_date": "2026-10-07"}, W3,
+                                 {"start_date": "2026-09-08", "end_date": "2026-10-07", "days_with_data": 30,
+                                  "period_avg_hrv_ms": round(sum(r["last_night_avg_hrv_ms"] for r in hrv) / 30, 1), "trend": hrv})
     out["inbody.list_scans.json"] = ("list_scans", {"limit": len(scans)}, W1, {"status": "success", "count": len(scans), "scans": scans})
     out["inbody.get_scan_count.json"] = ("get_scan_count", {}, W1, {"status": "success", "scan_count": len(scans)})
     return out

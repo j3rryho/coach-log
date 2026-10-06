@@ -1,5 +1,31 @@
 # 變更紀錄（CHANGELOG）
 
+## 2026-10-06 晚上（branch `feat/integration-1008`，全部歷史活動＋HRV）
+
+### 新增
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| 全部 Garmin 活動 1,481 筆（2024-11-13 起，所有類型） | `data/real/raw/2026-10-06-history/`（gitignored，9 份 MCP 回應原檔） | `get_activities_by_date` 每頁 200 筆；第 7 頁（81 筆）回應沒有存檔，改用重疊的兩個日期範圍取得原檔；合併後 1,481 筆，與 `count_activities` 相同 | build.py sha256；id 去重後筆數相符 |
+| 夜間 HRV 90 天（2026-07-09–10-06） | 同上，`get_hrv_trend.*.json` ×3（轉存） | 每次最多 30 天；轉存後重算 30 天平均，三份都與回應的 `period_avg_hrv_ms` 相同 | 轉存自我檢查 |
+| 趨勢頁：今年 vs 去年同期雙環、每月跑量今年 vs 去年、最近 12 週、夜間 HRV＋當天訓練、星期幾的 HRV | `site/js/views/trends.js`、`styles.css`（`--cat-6/7`） | 對應 COROS 範例 1、2（只並排、不算相關）、4、5、6 | 瀏覽器（桌面、375 px）；截圖 |
+| 分頁感知的擷取範圍 | `build.py`（`activity_coverage`） | 同一查詢的每一頁都在且最後一頁 has_more=false，才算整段已擷取；否則每頁只涵蓋自己的日期 | `test_paginated_list_covers_only_its_own_dates` |
+| HRV 正規化 | `build.py`（`normalize_hrv`） | 每晚數值、Garmin 7 日平均與狀態、同日訓練時間、星期幾平均／範圍；**不計算相關** | `test_hrv_is_read_from_snapshots_and_not_correlated` |
+| 示範 HRV（合成 30 天） | `scripts/make_demo.py` | 讓 HRV 圖與測試不依賴真實資料 | 測試 |
+
+### 修改
+
+| 項目 | 檔案 | 理由／影響 |
+|---|---|---|
+| 活動類型 | `build.py`（`TYPE_GROUPS`、`type_known`） | 走路、單車、健行、呼吸練習等是已知類型，不再標「類型未知」 |
+| 熱圖 | `trends.js`、`build.py` | 顏色只計跑步＋重訓（走路、通勤單車列在提示）；從帳號第一筆活動開始 |
+| 首頁訓練日誌 | `site/js/views/home.js` | 先顯示最近 30 天，按鈕每次多 60 天；新增「其他」篩選 |
+| 測試 | `tests/test_integration.py` | 熱圖起點、連續紀錄定義隨上述調整；共 55 項 |
+
+### 刪除
+
+無。
+
 ## 2026-10-06 傍晚（branch `feat/integration-1008`，趨勢頁）
 
 參考 COROS MCP 儀表板範例（https://www.corostw.com/blogs/news/coros-mcp-examples ），只做現有資料能誠實支撐的圖。

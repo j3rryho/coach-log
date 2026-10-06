@@ -160,7 +160,7 @@ def normalize_activities(snaps: Snapshots) -> list:
                 "race": a.get("event_type") == "race",
                 "start_local": a["start_time"].replace(" ", "T"),
                 "date": a["start_time"][:10],
-                "type_known": a.get("type") in RUN_TYPES | STRENGTH_TYPES,
+                "type_known": a.get("type") in TYPE_GROUPS,
                 "distance_m": round(distance, 1) if distance is not None else None,
                 "duration_s": round(duration, 1) if duration is not None else None,
                 "pace_s_per_km": pace_from(duration, distance) if kind == "run" else None,
@@ -581,7 +581,7 @@ def normalize_races(snaps: Snapshots) -> list:
     ]
 
 
-def weekly_summary(activities: list) -> list:
+def weekly_summary(activities: list, limit=WEEKS_IN_SUMMARY) -> list:
     """Monday-based weeks, newest first, for the most recent weeks that have activities."""
     weeks = {}
     for a in activities:
@@ -604,7 +604,7 @@ def weekly_summary(activities: list) -> list:
             w["strength_time_s"] += a["duration_s"] or 0
         else:
             w["other_count"] += 1
-    out = sorted(weeks.values(), key=lambda w: w["week_start"], reverse=True)[:WEEKS_IN_SUMMARY]
+    out = sorted(weeks.values(), key=lambda w: w["week_start"], reverse=True)[:limit]
     for w in out:
         for k in ("run_distance_m", "run_time_s", "longest_run_m", "strength_time_s"):
             w[k] = round(w[k], 1)
@@ -614,6 +614,14 @@ def weekly_summary(activities: list) -> list:
 # activity_type argument of get_activities_by_date → which activity kinds that list covers
 LIST_COVERS = {"running": {"run"}, "fitness_equipment": {"strength"}, "": {"run", "strength", "other"}}
 TREND_KINDS = ("run", "strength", "other")
+# Garmin activity type → display group (trends page). Types not listed are "unknown".
+TYPE_GROUPS = {
+    "running": "road", "trail_running": "road", "track_running": "track", "treadmill_running": "treadmill",
+    "strength_training": "strength", "hiit": "strength",
+    "cycling": "cycling", "indoor_cycling": "cycling", "road_biking": "cycling",
+    "walking": "walk", "hiking": "walk",
+    "breathwork": "other", "meditation": "other", "yoga": "other",
+}
 
 
 def _days(start: str, end: str):
@@ -625,73 +633,136 @@ def _days(start: str, end: str):
 
 def activity_coverage(snaps: Snapshots) -> dict:
     """date → set of activity kinds whose list was captured for that date.
-    A date missing here (or missing a kind) is unknown, not a rest day."""
+
+    A paginated query covers its whole start..end range only when every page 0..N of it was
+    captured and the last one says has_more=false. Otherwise each page only covers the dates
+    its own items span (page 0 up to end_date). A date missing here (or missing a kind) is
+    unknown, not a rest day."""
     covered = {}
+
+    def mark(kinds, start, end):
+        for day in _days(start, end):
+            covered.setdefault(day, set()).update(kinds)
+
+    queries = {}
     for entry in snaps.find("get_activities_by_date"):
         args = entry["args"]
-        kinds = LIST_COVERS.get(args.get("activity_type", ""), set())
         if not args.get("start_date") or not args.get("end_date"):
             continue
-        for day in _days(args["start_date"], args["end_date"]):
-            covered.setdefault(day, set()).update(kinds)
+        key = (args["start_date"], args["end_date"], args.get("activity_type", ""), args.get("page_size"))
+        queries.setdefault(key, {})[args.get("page", 0)] = snaps.doc(entry["ref"])
+    for (start, end, activity_type, _), pages in queries.items():
+        kinds = LIST_COVERS.get(activity_type, set())
+        numbers = sorted(pages)
+        complete = numbers == list(range(len(numbers))) and not pages[numbers[-1]].get("has_more")
+        if complete:
+            mark(kinds, start, end)
+            continue
+        for n, doc in pages.items():
+            dates = sorted(a["start_time"][:10] for a in doc.get("activities", []))
+            if not dates:
+                if not doc.get("has_more") and n == 0:
+                    mark(kinds, start, end)  # an empty, complete answer: nothing in the range
+                continue
+            mark(kinds, dates[0] if doc.get("has_more") else start, end if n == 0 else dates[-1])
     return covered
 
 
-def trends(activities: list, snaps: Snapshots) -> dict:
-    """Calendar heatmap, month-vs-month sport balance and streaks — all computed here.
+def _span_summary(activities: list, calendar: dict, start: str, end: str) -> dict:
+    groups, count = {}, 0
+    for a in activities:
+        if start <= a["date"] <= end and calendar.get(a["date"], {}).get("main_covered"):
+            g = TYPE_GROUPS.get(a["type"], "unknown")
+            groups[g] = round(groups.get(g, 0) + (a["duration_s"] or 0), 1)
+            count += 1
+    days = [d for d in _days(start, end)]
+    covered = sum(1 for d in days if calendar.get(d, {}).get("main_covered"))
+    return {"start": start, "end": end, "days": len(days), "covered_days": covered,
+            "by_group": groups, "total_s": round(sum(groups.values()), 1), "count": count}
+
+
+def trends(activities: list, snaps: Snapshots, today: dt.date) -> dict:
+    """Calendar heatmap, year-over-year balance, monthly and weekly series — all computed here.
 
     Only the activity kinds actually captured count: a day whose run and strength lists were
     both captured but has no activity is "no recorded activity"; a day outside every list is
-    "not captured". Durations that are missing are counted, never assumed to be 0.
+    "not captured". The heatmap colour is training time (run + strength); walks, rides and
+    other activities are counted separately. Missing durations are counted, never set to 0.
     """
     covered = activity_coverage(snaps)
-    if not covered:
+    if not covered or not activities:
         return None
-    first, last = min(covered), max(covered)
+    first = max(min(covered), min(a["date"] for a in activities))  # before the first activity: account not in use
+    last = max(covered)
     by_day = {}
     for a in activities:
         by_day.setdefault(a["date"], []).append(a)
     calendar = []
     for day in _days(first, last):
         items = by_day.get(day, [])
-        row = {"date": day, "covered": sorted(covered.get(day, set())), "count": len(items), "missing_duration": 0}
+        row = {"date": day, "covered": sorted(covered.get(day, set())), "count": len(items)}
         for kind in TREND_KINDS:
             row[f"{kind}_s"] = round(sum(a["duration_s"] or 0 for a in items if a["kind"] == kind), 1)
+        row["training_count"] = sum(1 for a in items if a["kind"] in ("run", "strength"))
+        row["training_s"] = round(row["run_s"] + row["strength_s"], 1)
         row["missing_duration"] = sum(1 for a in items if a["duration_s"] is None)
         row["total_s"] = round(sum(row[f"{k}_s"] for k in TREND_KINDS), 1)
         # "main" = both run and strength lists captured, so an empty day really had none of either
         row["main_covered"] = {"run", "strength"} <= covered.get(day, set())
         calendar.append(row)
+    cal = {r["date"]: r for r in calendar}
 
     main_days = [r for r in calendar if r["main_covered"]]
-    active = [r for r in main_days if r["count"]]
+    active = [r for r in main_days if r["training_count"]]
     streak = best = 0
     best_end = None
     for r in calendar:
-        if r["main_covered"] and r["count"]:
+        if r["main_covered"] and r["training_count"]:
             streak += 1
             if streak > best:
                 best, best_end = streak, r["date"]
         else:
             streak = 0  # an uncovered day also breaks the streak: we cannot claim it was active
+
     months = {}
     for r in calendar:
         if not r["main_covered"]:
             continue
-        m = months.setdefault(r["date"][:7], {"month": r["date"][:7], "covered_days": 0, "by_type": {}, "total_s": 0.0, "count": 0})
+        m = months.setdefault(r["date"][:7], {"month": r["date"][:7], "covered_days": 0, "by_type": {}, "by_group": {},
+                                              "total_s": 0.0, "count": 0, "run_distance_m": 0.0, "run_count": 0,
+                                              "strength_count": 0, "missing_values": 0})
         m["covered_days"] += 1
     for a in activities:
         m = months.get(a["date"][:7])
-        if m is None or not next(r for r in calendar if r["date"] == a["date"])["main_covered"]:
+        if m is None or not cal.get(a["date"], {}).get("main_covered"):
             continue
-        m["by_type"][a["type"]] = round(m["by_type"].get(a["type"], 0) + (a["duration_s"] or 0), 1)
-        m["total_s"] = round(m["total_s"] + (a["duration_s"] or 0), 1)
+        sec = a["duration_s"] or 0
+        g = TYPE_GROUPS.get(a["type"], "unknown")
+        m["by_type"][a["type"]] = round(m["by_type"].get(a["type"], 0) + sec, 1)
+        m["by_group"][g] = round(m["by_group"].get(g, 0) + sec, 1)
+        m["total_s"] = round(m["total_s"] + sec, 1)
         m["count"] += 1
+        if a["kind"] == "run":
+            m["run_count"] += 1
+            m["run_distance_m"] = round(m["run_distance_m"] + (a["distance_m"] or 0), 1)
+            m["missing_values"] += a["distance_m"] is None
+        elif a["kind"] == "strength":
+            m["strength_count"] += 1
     for m in months.values():
         y, mo = map(int, m["month"].split("-"))
-        days_in_month = ((dt.date(y + mo // 12, mo % 12 + 1, 1)) - dt.date(y, mo, 1)).days
-        m["days_in_month"] = days_in_month
-        m["partial"] = m["covered_days"] < days_in_month
+        m["days_in_month"] = (dt.date(y + mo // 12, mo % 12 + 1, 1) - dt.date(y, mo, 1)).days
+        m["partial"] = m["covered_days"] < m["days_in_month"]
+
+    # year-over-year: Jan 1 → the last covered day this year, against the same span last year
+    end_day = min(dt.date.fromisoformat(last), today)
+    this_start = dt.date(end_day.year, 1, 1)
+    try:
+        prev_end = end_day.replace(year=end_day.year - 1)
+    except ValueError:  # Feb 29
+        prev_end = end_day.replace(year=end_day.year - 1, day=28)
+    yoy = {"this": _span_summary(activities, cal, this_start.isoformat(), end_day.isoformat()),
+           "previous": _span_summary(activities, cal, dt.date(end_day.year - 1, 1, 1).isoformat(), prev_end.isoformat())}
+
     return {
         "first": first,
         "last": last,
@@ -700,7 +771,51 @@ def trends(activities: list, snaps: Snapshots) -> dict:
         "active_days": len(active),
         "longest_streak": {"days": best, "end": best_end},
         "months": sorted(months.values(), key=lambda m: m["month"]),
+        "yoy": yoy,
+        "weeks": weekly_summary(activities, limit=None)[:26],
         "types": sorted({a["type"] for a in activities}),
+        "type_groups": TYPE_GROUPS,
+    }
+
+
+WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
+
+
+def normalize_hrv(snaps: Snapshots, calendar: list):
+    """Nightly HRV from get_hrv_trend snapshots (newest capture wins per date), with that
+    day's training time next to it. Shown side by side only; no correlation is computed."""
+    found = snaps.find("get_hrv_trend")
+    if not found:
+        return None
+    days, refs = {}, []
+    for entry in reversed(found):  # oldest first, newer captures overwrite
+        refs.append(entry["ref"])
+        for d in snaps.doc(entry["ref"]).get("trend", []):
+            days[d["date"]] = {"date": d["date"], "avg_ms": d.get("last_night_avg_hrv_ms"), "weekly_ms": d.get("weekly_avg_hrv_ms"),
+                               "high_ms": d.get("last_night_5min_high_hrv_ms"), "status": d.get("status"), "src": entry["ref"]}
+    cal = {r["date"]: r for r in calendar or []}
+    series = []
+    for date in sorted(days):
+        row = dict(days[date])
+        c = cal.get(date)
+        row["training_s"] = c["training_s"] if c and c["main_covered"] else None
+        series.append(row)
+    values = [r["avg_ms"] for r in series if r["avg_ms"] is not None]
+    weekdays = []
+    for i, label in enumerate(WEEKDAYS):
+        vals = [r["avg_ms"] for r in series if r["avg_ms"] is not None and dt.date.fromisoformat(r["date"]).weekday() == i]
+        weekdays.append({"weekday": label, "n": len(vals), "mean_ms": round(sum(vals) / len(vals), 1) if vals else None,
+                         "min_ms": min(vals) if vals else None, "max_ms": max(vals) if vals else None})
+    return {
+        "days": series,
+        "first": series[0]["date"] if series else None,
+        "last": series[-1]["date"] if series else None,
+        "mean_ms": round(sum(values) / len(values), 1) if values else None,
+        "min": min(series, key=lambda r: r["avg_ms"] or 1e9) if values else None,
+        "max": max(series, key=lambda r: r["avg_ms"] or -1) if values else None,
+        "unbalanced_days": sum(1 for r in series if r["status"] == "UNBALANCED"),
+        "weekdays": weekdays,
+        "srcs": refs,
     }
 
 
@@ -947,12 +1062,13 @@ def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
         "races": normalize_races(snaps),
         "activities": activities,
         "weeks": weekly_summary(activities),
-        "trends": trends(activities, snaps),
+        "trends": trends(activities, snaps, as_of.date()),
         "details": details,
         "body": normalize_body(snaps),
         "insights": insights,
         "sources": snaps.entries,
     }
+    site["hrv"] = normalize_hrv(snaps, (site["trends"] or {}).get("calendar"))
     site["context"] = context_report.report(site, as_of, parse_time)
     return site
 

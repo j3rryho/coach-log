@@ -323,9 +323,10 @@ class Trends(unittest.TestCase):
         cls.t = cls.site["trends"]
         cls.days = {r["date"]: r for r in cls.t["calendar"]}
 
-    def test_calendar_spans_the_captured_lists(self):
-        self.assertEqual((self.t["first"], self.t["last"]), ("2026-09-21", "2026-10-07"))
-        self.assertEqual(len(self.t["calendar"]), 17)
+    def test_calendar_starts_at_the_first_activity(self):
+        # the lists start 9/21 but the first activity is 9/22: earlier days are not shown
+        self.assertEqual((self.t["first"], self.t["last"]), ("2026-09-22", "2026-10-07"))
+        self.assertEqual(len(self.t["calendar"]), 16)
 
     def test_day_totals_add_up_and_missing_duration_is_counted(self):
         day = self.days["2026-10-04"]  # Base 42 min + evening jog 14 min
@@ -351,11 +352,49 @@ class Trends(unittest.TestCase):
 
     def test_streak_and_months(self):
         self.assertEqual(self.t["longest_streak"]["days"], max(
-            len(run) for run in "".join("x" if r["main_covered"] and r["count"] else " " for r in self.t["calendar"]).split()))
+            len(run) for run in "".join("x" if r["main_covered"] and r["training_count"] else " " for r in self.t["calendar"]).split()))
         sept = next(m for m in self.t["months"] if m["month"] == "2026-09")
         self.assertTrue(sept["partial"])
-        self.assertEqual(sept["covered_days"], 10)
+        self.assertEqual(sept["covered_days"], 9)
         self.assertAlmostEqual(sum(sept["by_type"].values()), sept["total_s"])
+
+    def test_paginated_list_covers_only_its_own_dates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raw = Path(tmp) / "raw" / "c"
+            raw.mkdir(parents=True)
+            (Path(tmp) / "insights").mkdir()
+            act = lambda i, day: {"id": i, "name": "x", "type": "running", "start_time": f"{day} 07:00:00", "distance_meters": 5000.0, "duration_seconds": 1800.0}
+            pages = {"p0.json": ({"page": 0, "page_size": 2}, {"has_more": True, "activities": [act(3, "2026-03-20"), act(2, "2026-03-10")]}),
+                     "p1.json": ({"page": 1, "page_size": 2}, {"has_more": False, "activities": [act(1, "2026-02-01")]})}
+            files = []
+            for name, (extra, body) in pages.items():
+                (raw / name).write_text(json.dumps(body))
+                files.append({"file": name, "tool": "get_activities_by_date", "fetched_at": "2026-03-21T08:00+08:00", "capture": "synthetic",
+                              "args": {"start_date": "2000-01-01", "end_date": "2026-03-21", "activity_type": "", **extra},
+                              "sha256": hashlib.sha256((raw / name).read_bytes()).hexdigest()})
+            (raw / "manifest.json").write_text(json.dumps({"files": files}))
+            snaps = build.Snapshots(Path(tmp) / "raw")
+            covered = build.activity_coverage(snaps)
+            self.assertIn("2026-03-15", covered)          # between page 0's items
+            self.assertIn("2026-02-20", covered)          # all pages present: the gap between pages is covered too
+            self.assertIn("2000-01-01", covered)          # the final page (has_more=false) covers back to start_date
+            files.pop()  # without page 1, nothing before 3/10 is known
+            (raw / "p1.json").unlink()
+            (raw / "manifest.json").write_text(json.dumps({"files": files}))
+            covered = build.activity_coverage(build.Snapshots(Path(tmp) / "raw"))
+            self.assertNotIn("2026-03-01", covered)
+            self.assertIn("2026-03-10", covered)
+
+    def test_hrv_is_read_from_snapshots_and_not_correlated(self):
+        hrv = self.site["hrv"]
+        self.assertEqual(len(hrv["days"]), 30)
+        values = [d["avg_ms"] for d in hrv["days"]]
+        self.assertAlmostEqual(hrv["mean_ms"], round(sum(values) / len(values), 1))
+        self.assertEqual(sum(w["n"] for w in hrv["weekdays"]), 30)
+        self.assertEqual(hrv["unbalanced_days"], sum(1 for d in hrv["days"] if d["status"] == "UNBALANCED"))
+        self.assertFalse({"correlation", "r", "slope"} & set(hrv))
+        day = next(d for d in hrv["days"] if d["date"] == "2026-10-04")
+        self.assertEqual(day["training_s"], (42 + 14) * 60)
 
 
 class Outputs(unittest.TestCase):

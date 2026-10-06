@@ -1,0 +1,248 @@
+{
+  "start_date": "2026-09-08",
+  "end_date": "2026-10-07",
+  "days_with_data": 30,
+  "period_avg_hrv_ms": 64.5,
+  "trend": [
+    {
+      "date": "2026-09-08",
+      "last_night_avg_hrv_ms": 60,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 80,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-09",
+      "last_night_avg_hrv_ms": 67,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 87,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-10",
+      "last_night_avg_hrv_ms": 63,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 83,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-11",
+      "last_night_avg_hrv_ms": 70,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 90,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-12",
+      "last_night_avg_hrv_ms": 60,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 80,
+      "status": "UNBALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-13",
+      "last_night_avg_hrv_ms": 62,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 82,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-14",
+      "last_night_avg_hrv_ms": 69,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 89,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-15",
+      "last_night_avg_hrv_ms": 65,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 85,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-16",
+      "last_night_avg_hrv_ms": 61,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 81,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-17",
+      "last_night_avg_hrv_ms": 68,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 88,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-18",
+      "last_night_avg_hrv_ms": 64,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 84,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-19",
+      "last_night_avg_hrv_ms": 60,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 80,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-20",
+      "last_night_avg_hrv_ms": 67,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 87,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-21",
+      "last_night_avg_hrv_ms": 57,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 77,
+      "status": "UNBALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-22",
+      "last_night_avg_hrv_ms": 70,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 90,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-23",
+      "last_night_avg_hrv_ms": 66,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 86,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-24",
+      "last_night_avg_hrv_ms": 62,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 82,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-25",
+      "last_night_avg_hrv_ms": 69,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 89,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-26",
+      "last_night_avg_hrv_ms": 65,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 85,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-27",
+      "last_night_avg_hrv_ms": 61,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 81,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-28",
+      "last_night_avg_hrv_ms": 68,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 88,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-29",
+      "last_night_avg_hrv_ms": 64,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 84,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-09-30",
+      "last_night_avg_hrv_ms": 54,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 74,
+      "status": "UNBALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-10-01",
+      "last_night_avg_hrv_ms": 67,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 87,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-10-02",
+      "last_night_avg_hrv_ms": 63,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 83,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-10-03",
+      "last_night_avg_hrv_ms": 70,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 90,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-10-04",
+      "last_night_avg_hrv_ms": 66,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 86,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-10-05",
+      "last_night_avg_hrv_ms": 62,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 82,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-10-06",
+      "last_night_avg_hrv_ms": 69,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 89,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    },
+    {
+      "date": "2026-10-07",
+      "last_night_avg_hrv_ms": 65,
+      "weekly_avg_hrv_ms": 62,
+      "last_night_5min_high_hrv_ms": 85,
+      "status": "BALANCED",
+      "feedback": "DEMO"
+    }
+  ]
+}

@@ -73,11 +73,11 @@ node serve.mjs 8123       # 或 python3 -m http.server 8123 --directory site
 python3 -m unittest discover -s tests
 ```
 
-53 項測試（`tests/test_build.py` 17 項、`tests/test_integration.py` 36 項）：建置、逐步對照、竄改偵測、課表快照與 UUID 變更、配對狀態、課前解說的時間檢查、缺值與未知類型、情境提醒的停用與不修改原始資料、受限算式；有 `data/real/` 時另外驗證真實資料。驗收對照見 `docs/DELIVERY.md`。
+55 項測試（`tests/test_build.py` 17 項、`tests/test_integration.py` 38 項）：建置、逐步對照、竄改偵測、課表快照與 UUID 變更、配對狀態、課前解說的時間檢查、缺值與未知類型、情境提醒的停用與不修改原始資料、受限算式；有 `data/real/` 時另外驗證真實資料。驗收對照見 `docs/DELIVERY.md`。
 
 ## 展示
 
-頁面：首頁（今天課表、情境提醒、本週課表、每週摘要、訓練日誌）→ 課表頁（步驟、課前解說、配對、歷次快照）→ 活動頁（配對、課表 vs 實際、每圈心率、AI 回顧）→ 趨勢（訓練熱圖、運動類型平衡、每週跑量）→ 身體組成 → 來源與限制。展示順序見 `docs/DELIVERY.md` 與 `presentation/speaker-notes.md`。
+頁面：首頁（今天課表、情境提醒、本週課表、每週摘要、訓練日誌）→ 課表頁（步驟、課前解說、配對、歷次快照）→ 活動頁（配對、課表 vs 實際、每圈心率、AI 回顧）→ 趨勢（訓練熱圖、今年 vs 去年、每月／每週跑量、夜間 HRV）→ 身體組成 → 來源與限制。展示順序見 `docs/DELIVERY.md` 與 `presentation/speaker-notes.md`。
 
 簡報：
 

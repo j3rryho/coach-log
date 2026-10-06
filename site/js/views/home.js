@@ -18,8 +18,10 @@ const FILTERS = [
   ['all', '全部'],
   ['run', '跑步'],
   ['strength', '重訓'],
+  ['other', '其他'],
 ];
 let filter = 'all';
+let shownDays = 30; // the full history is long; show recent days first
 
 export function renderHome(ctx) {
   const today = ctx.today;
@@ -233,7 +235,7 @@ function log(ctx) {
   const draw = () => {
     clear(chips).append(
       ...FILTERS.map(([value, label]) =>
-        h('button', { class: 'chip', type: 'button', 'aria-pressed': String(filter === value), onclick: () => { filter = value; draw(); } }, label)
+        h('button', { class: 'chip', type: 'button', 'aria-pressed': String(filter === value), onclick: () => { filter = value; shownDays = 30; draw(); } }, label)
       )
     );
     clear(list).append(...logDays(ctx));
@@ -253,9 +255,17 @@ function logDays(ctx) {
   if (!shown.length) return [h('p', { class: 'muted' }, '這個篩選條件下沒有活動。')];
   const byDate = new Map();
   for (const a of shown) byDate.set(a.date, [...(byDate.get(a.date) ?? []), a]);
-  return [...byDate].map(([date, items]) =>
+  const all = [...byDate];
+  const days = all.slice(0, shownDays).map(([date, items]) =>
     h('div', { class: 'log-day' }, h('h3', {}, dayLabel(date)), h('div', { class: 'log-items' }, items.map((a) => entry(ctx, a))))
   );
+  if (all.length > shownDays) {
+    const rest = all.slice(shownDays).reduce((n, [, items]) => n + items.length, 0);
+    days.push(h('button', { class: 'chip', type: 'button', style: 'margin-top:8px',
+      onclick: (event) => { shownDays += 60; const list = event.target.closest('.log'); list.replaceChildren(...logDays(ctx)); } },
+      `再顯示 60 天（還有 ${rest} 筆，最早 ${all[all.length - 1][0]}）`));
+  }
+  return days;
 }
 
 function entry(ctx, a) {
@@ -267,7 +277,7 @@ function entry(ctx, a) {
   return h(
     'a',
     { class: ['entry', insight && 'has-insight'], href: `#/activity/${a.id}` },
-    h('span', { class: 'icon', 'aria-hidden': 'true' }, a.kind === 'run' ? '跑' : a.kind === 'strength' ? '重' : '其'),
+    h('span', { class: 'icon', 'aria-hidden': 'true' }, a.kind === 'run' ? '跑' : a.kind === 'strength' ? '重' : { walking: '走', hiking: '山', cycling: '車', indoor_cycling: '車' }[a.type] ?? '其'),
     h(
       'div',
       {},
