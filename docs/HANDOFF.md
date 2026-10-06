@@ -5,7 +5,7 @@
 - **專案位置**：`~/Documents/Vibe-Coding/coach-log`（macOS，使用者 se-iauho）。`~/Downloads/coach-log` 已不存在；舊文件若寫 Downloads 路徑，以這裡為準。
 - **Documents 是 iCloud Drive**：刪除後立刻重建資料夾會產生「raw 2」這類衝突副本。`scripts/make_demo.py` 已改成原地更新；不要用 `rm -rf` 再重建資料夾。
 - **分支**：`feat/integration-1008`（從 `feat/gae265-demo` 的 `e5be6c9` 開出）。**未合併、未推送，沒有 remote**。`main`（`ed0466e`）、`feat/gae265-demo` 都保留。
-- **Commits**（`git log --oneline feat/gae265-demo..feat/integration-1008`）：`25bdfb1` schema 3 建置層 → `c6b08fd` 網站 schema 3 → `4fe6b50` 文件 → 簡報與交付（本階段最後一個 commit）
+- **Commits**（`git log --oneline feat/gae265-demo..feat/integration-1008`）：`25bdfb1` schema 3 建置層 → `c6b08fd` 網站 schema 3 → `4fe6b50` 文件 → `3ad23c0` 簡報與交付
 - **備份**（10/6 11:40，整合開始前）：`~/Documents/Vibe-Coding/_backups/`
   - `training-advisor-worktree-2026-10-06.tar.gz`：training-advisor 整個工作樹（含未追蹤檔與修改過的 .gitignore；不含 slides/node_modules 與 .git）；`training-advisor-HEAD.txt` 記 HEAD（`f835ea8`）
   - `coach-log-ignored-2026-10-06.tar.gz`：coach-log 被 gitignore 的 `data/real/`、舊版 `presentation/2026-10-08-project-demo.pptx`、`presentation/images/`
