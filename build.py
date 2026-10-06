@@ -669,16 +669,20 @@ def activity_coverage(snaps: Snapshots) -> dict:
 
 
 def _span_summary(activities: list, calendar: dict, start: str, end: str) -> dict:
-    groups, count = {}, 0
+    groups, count, run_m, runs = {}, 0, 0.0, 0
     for a in activities:
         if start <= a["date"] <= end and calendar.get(a["date"], {}).get("main_covered"):
             g = TYPE_GROUPS.get(a["type"], "unknown")
             groups[g] = round(groups.get(g, 0) + (a["duration_s"] or 0), 1)
             count += 1
+            if a["kind"] == "run":
+                runs += 1
+                run_m += a["distance_m"] or 0
     days = [d for d in _days(start, end)]
     covered = sum(1 for d in days if calendar.get(d, {}).get("main_covered"))
     return {"start": start, "end": end, "days": len(days), "covered_days": covered,
-            "by_group": groups, "total_s": round(sum(groups.values()), 1), "count": count}
+            "by_group": groups, "total_s": round(sum(groups.values()), 1), "count": count,
+            "run_distance_m": round(run_m, 1), "run_count": runs}
 
 
 def trends(activities: list, snaps: Snapshots, today: dt.date) -> dict:

@@ -48,6 +48,19 @@ const SHOTS = [
   ['shot-trends-balance', '#/trends', 'desktop', SEC('運動類型平衡')],
   ['shot-trends-monthly', '#/trends', 'desktop', SEC('每月跑量')],
   ['shot-trends-weekly', '#/trends', 'desktop', SEC('每週跑量')],
+  ['shot-trends-monthly-hover', '#/trends', 'desktop', `
+    const sec = [...document.querySelectorAll('.section-head h2')].find(h => h.textContent.startsWith('每月')).closest('section');
+    sec.querySelectorAll('.hit')[4].dispatchEvent(new PointerEvent('pointerenter'));
+    return sec;`],
+  ['shot-trends-weekly-hover', '#/trends', 'desktop', `
+    const sec = [...document.querySelectorAll('.section-head h2')].find(h => h.textContent.startsWith('每週')).closest('section');
+    const hits = sec.querySelectorAll('.hit');
+    hits[hits.length - 2].dispatchEvent(new PointerEvent('pointerenter'));
+    return sec;`],
+  ['shot-trends-weekly-mobile', '#/trends', 'mobile', `
+    const sec = [...document.querySelectorAll('.section-head h2')].find(h => h.textContent.startsWith('每週')).closest('section');
+    sec.querySelectorAll('.hit')[8].dispatchEvent(new PointerEvent('pointerdown'));
+    return sec;`],
   ['shot-trends-hrv', '#/trends', 'desktop', SEC('夜間 HRV')],
   ['shot-trends-weekday', '#/trends', 'desktop', SEC('星期幾的 HRV')],
   ['shot-trends-mobile', '#/trends', 'mobile', `return document.querySelector('main');`, 844],

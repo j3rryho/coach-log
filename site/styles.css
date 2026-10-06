@@ -1290,3 +1290,8 @@ a.pill {
   margin-right: 6px;
   vertical-align: -1px;
 }
+
+.chart .hit:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 2;
+}

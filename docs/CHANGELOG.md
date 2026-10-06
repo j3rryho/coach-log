@@ -1,5 +1,19 @@
 # 變更紀錄（CHANGELOG）
 
+## 2026-10-06 深夜（branch `feat/integration-1008`，趨勢頁長條圖互動）
+
+### 修改
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| 每月跑量：兩年數字改為滑過／點一下／Tab 才顯示 | `site/js/views/trends.js`（`tooltip`、`hitTarget`、`monthlyBlock`） | 去年也有數字；提示框列兩年里程、次數與差距；不再常駐數字 | 瀏覽器觸發 pointerenter 與 focus；截圖 |
+| 累計對照改為同一段日期 | `build.py`（`_span_summary` 加 `run_distance_m`、`run_count`）、`trends.js` | 原本 2025 算整個 10 月、2026 只到 10/6，不公平 | 2026 1,218 km vs 2025 同期 1,324 km |
+| 每週跑量：長條＝距離、下方點＝次數（一點一次），平均只算完整週 | `trends.js`（`weeklyBlock`） | 距離與次數分開編碼；數字放到提示框（含最長一次、重訓、與平均差） | 截圖（桌面、手機） |
+
+### 刪除
+
+圖上常駐的長條數字標籤（改由提示框呈現）。
+
 ## 2026-10-06 深夜（branch `feat/integration-1008`，身體組成頁圖形化）
 
 ### 新增

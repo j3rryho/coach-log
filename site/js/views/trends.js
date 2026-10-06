@@ -180,6 +180,36 @@ function balanceBlock(t) {
   );
 }
 
+// ── Hover / tap / keyboard tooltip shared by the bar charts ───────────
+
+/** A tooltip inside `host` (position: relative). Each hit target gets pointer, touch and focus handlers. */
+function tooltip(host) {
+  const tip = h('div', { class: 'tooltip', hidden: true, role: 'status' });
+  host.append(tip);
+  const show = (lines, x, y, width) => {
+    tip.replaceChildren(...lines.map((line, i) => h('div', {}, i === 0 ? h('b', {}, line) : line)));
+    tip.hidden = false;
+    const w = tip.offsetWidth;
+    tip.style.left = `${Math.min(Math.max(x - w / 2, 0), width - w)}px`;
+    tip.style.top = `${Math.max(y - tip.offsetHeight - 10, 0)}px`;
+  };
+  const hide = () => (tip.hidden = true);
+  return { show, hide };
+}
+
+function hitTarget(svg, rect, label, onShow, onHide) {
+  const hit = s('rect', { ...rect, tabindex: 0, role: 'img', 'aria-label': label, class: 'hit', style: 'fill:transparent;cursor:pointer;outline:none' });
+  hit.addEventListener('pointerenter', onShow);
+  hit.addEventListener('pointerdown', onShow);
+  hit.addEventListener('focus', onShow);
+  hit.addEventListener('pointerleave', onHide);
+  hit.addEventListener('blur', onHide);
+  svg.append(hit);
+}
+
+const kmText = (m) => `${km(m)} km`;
+const signed = (v, digits = 1) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(digits)}`;
+
 // ── 3. Monthly running distance, this year vs last year (grouped bars) ─
 
 function monthlyBlock(t) {
@@ -191,85 +221,135 @@ function monthlyBlock(t) {
     return { m: i + 1, cur: byMonth.get(key(year)), prev: byMonth.get(key(year - 1)) };
   });
   if (!rows.some((r) => r.cur || r.prev)) return null;
-  const chart = responsive((W) => {
+  // same dates both years (Jan 1 → the latest captured day), computed by build.py
+  const { this: ySpan, previous: pSpan } = t.yoy;
+  const totals = { cur: ySpan.run_distance_m, prev: pSpan.run_distance_m, curN: ySpan.run_count, prevN: pSpan.run_count };
+  const host = h('div', { class: 'chart' });
+  const tip = tooltip(host);
+  const plot = responsive((W) => {
     const H = 250;
-    const M = { top: 30, right: 8, bottom: 28, left: 34 };
+    const M = { top: 12, right: 8, bottom: 28, left: 34 };
     const max = Math.max(...rows.flatMap((r) => [r.cur?.run_distance_m ?? 0, r.prev?.run_distance_m ?? 0]), 1);
     const stepV = max > 100000 ? 50000 : 10000;
     const topV = Math.ceil(max / stepV) * stepV;
     const gw = (W - M.left - M.right) / rows.length;
     const bw = Math.min(gw * 0.36, 26);
     const y = (v) => M.top + (1 - v / topV) * (H - M.top - M.bottom);
-    const svg = s('svg', { width: W, height: H, role: 'img', 'aria-label': `每月跑步距離，${year} 與 ${year - 1} 對照` });
+    const svg = s('svg', { width: W, height: H, role: 'group', 'aria-label': `每月跑步距離，${year} 與 ${year - 1} 對照；用 Tab 逐月查看數字` });
     for (let v = 0; v <= topV; v += stepV) {
       svg.append(s('line', { x1: M.left, x2: W - M.right, y1: y(v), y2: y(v), style: 'stroke:var(--grid)' }));
       svg.append(s('text', { x: M.left - 6, y: y(v) + 4, 'text-anchor': 'end' }, v / 1000));
     }
     rows.forEach((r, i) => {
-      const cx = M.left + gw * i + gw / 2;
-      [[r.prev, cx - bw - 1, '--series-2', year - 1], [r.cur, cx + 1, '--series-1', year]].forEach(([m, x, token, yr]) => {
-        if (!m) return;
-        svg.append(s('rect', { x, y: y(m.run_distance_m), width: bw, height: H - M.bottom - y(m.run_distance_m), rx: 2, style: `fill:var(${token})` },
-          s('title', {}, `${yr}/${r.m}：${km(m.run_distance_m)} km、${m.run_count} 次跑步${m.partial ? `（只擷取 ${m.covered_days}/${m.days_in_month} 天）` : ''}`)));
+      const gx = M.left + gw * i;
+      const cx = gx + gw / 2;
+      const band = s('rect', { x: gx + 1, y: M.top, width: gw - 2, height: H - M.top - M.bottom, rx: 4, style: 'fill:var(--surface-2);opacity:0' });
+      svg.append(band);
+      [[r.prev, cx - bw - 1, '--series-2'], [r.cur, cx + 1, '--series-1']].forEach(([m, x, token]) => {
+        if (m) svg.append(s('rect', { x, y: y(m.run_distance_m), width: bw, height: H - M.bottom - y(m.run_distance_m), rx: 2, style: `fill:var(${token})` }));
       });
-      if (r.cur && gw > 34) svg.append(s('text', { x: cx + 1 + bw / 2, y: y(r.cur.run_distance_m) - 5, 'text-anchor': 'middle', style: 'fill:var(--ink-2);font-size:11px' }, r.cur.run_count));
       svg.append(s('text', { x: cx, y: H - 9, 'text-anchor': 'middle' }, `${r.m}月`));
+      const line = (yr, m) => (m ? `${yr}：${kmText(m.run_distance_m)} · ${m.run_count} 次${m.partial ? `（${m.covered_days}/${m.days_in_month} 天）` : ''}` : `${yr}：沒有資料`);
+      const lines = [`${r.m} 月`, line(year, r.cur), line(year - 1, r.prev)];
+      if (r.cur && r.prev) lines.push(`差 ${signed((r.cur.run_distance_m - r.prev.run_distance_m) / 1000)} km、${signed(r.cur.run_count - r.prev.run_count, 0)} 次`);
+      const top = y(Math.max(r.cur?.run_distance_m ?? 0, r.prev?.run_distance_m ?? 0));
+      hitTarget(svg, { x: gx, y: M.top, width: gw, height: H - M.top }, lines.join('；'),
+        () => { band.style.opacity = 1; tip.show(lines, cx, top, W); },
+        () => { band.style.opacity = 0; tip.hide(); });
     });
     return svg;
   });
-  const legend = h('div', { class: 'legend', style: 'display:flex;gap:4px 16px;font-size:13px;color:var(--ink-2);margin-bottom:6px' },
+  host.prepend(plot);
+  const legend = h('div', { class: 'legend', style: 'display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--ink-2);margin-bottom:6px' },
     h('span', {}, h('span', { class: 'legend-swatch', style: 'background:var(--series-1)' }), `${year}`),
-    h('span', {}, h('span', { class: 'legend-swatch', style: 'background:var(--series-2)' }), `${year - 1}`));
+    h('span', {}, h('span', { class: 'legend-swatch', style: 'background:var(--series-2)' }), `${year - 1}`),
+    h('span', { class: 'muted' }, '滑過或點一下月份看數字'));
   const partial = rows.filter((r) => r.cur?.partial).map((r) => `${year}/${r.m}`);
   return taggedSection(
     '每月跑量：今年 vs 去年',
     ['calc'],
-    h('div', { class: 'card chart' }, legend, chart),
-    h('p', { class: 'note' }, `長條是每月跑步距離（km，含田徑場與跑步機）；${year} 長條上的數字是跑步次數，滑過長條看詳細數字。`,
-      partial.length ? `${partial.join('、')} 還沒結束或沒擷取完整。` : '')
+    h('p', { class: 'trend-stats' },
+      h('span', {}, h('b', {}, km(totals.cur, 0)), `km · ${totals.curN} 次（${year}，${md(ySpan.start)}–${md(ySpan.end)}）`),
+      h('span', {}, h('b', {}, km(totals.prev, 0)), `km · ${totals.prevN} 次（${year - 1} 同一段日期）`),
+      h('span', {}, h('b', {}, `${signed((totals.cur - totals.prev) / 1000, 0)}`), 'km 差距')),
+    h('div', { class: 'card' }, legend, host),
+    h('p', { class: 'note' }, `上方累計兩年都算到 ${md(ySpan.end)}，日期相同才能比。長條是每月跑步距離（km，含田徑場與跑步機），去年的長條是整個月；`,
+      partial.length ? `${partial.join('、')} 還沒結束，那一組長條不能直接比。` : '', '鍵盤可用 Tab 逐月查看。')
   );
 }
 
-// ── 4. Weekly volume (last 12 weeks) ───────────────────────────────────
+// ── 4. Weekly volume (last 12 weeks): bars = distance, dots = runs ─────
 
 function weeklyBlock(t) {
   const weeks = [...t.weeks].slice(0, 12).reverse();
   if (!weeks.length) return null;
-  const chart = responsive((W) => {
-    const narrow = W / weeks.length < 90;
-    const H = 230;
-    const M = { top: narrow ? 36 : 24, right: 8, bottom: 30, left: 30 };
+  // the newest week may still be running: the average uses complete weeks only
+  const weekEnd = (w) => { const d = new Date(`${w.week_start}T00:00:00`); d.setDate(d.getDate() + 6); return d; };
+  const complete = weeks.filter((w) => weekEnd(w) <= new Date(`${t.last}T00:00:00`));
+  const avgWeeks = complete.length ? complete : weeks;
+  const avg = avgWeeks.reduce((n, w) => n + w.run_distance_m, 0) / avgWeeks.length;
+  const avgLabel = `${avgWeeks.length} 個完整週平均`;
+  const host = h('div', { class: 'chart' });
+  const tip = tooltip(host);
+  const plot = responsive((W) => {
+    const maxRuns = Math.max(...weeks.map((w) => w.run_count), 1);
+    const bw = (W - 30 - 8) / weeks.length;
+    const perRow = Math.max(Math.floor((bw * 0.8) / 9), 1); // dots per row under each bar
+    const dotRows = Math.ceil(maxRuns / perRow);
+    const H = 210 + dotRows * 9 + 22;
+    const M = { top: 14, right: 8, left: 30 };
+    const axisY = 200;
     const max = Math.max(...weeks.map((w) => w.run_distance_m), 1);
     const topV = Math.ceil(max / 10000) * 10000;
-    const bw = (W - M.left - M.right) / weeks.length;
-    const y = (m) => M.top + (1 - m / topV) * (H - M.top - M.bottom);
-    const svg = s('svg', { width: W, height: H, role: 'img', 'aria-label': '最近 12 週的每週跑步距離' });
+    const y = (m) => M.top + (1 - m / topV) * (axisY - M.top);
+    const svg = s('svg', { width: W, height: H, role: 'group', 'aria-label': '最近 12 週：長條是跑步距離，點是跑步次數；用 Tab 逐週查看數字' });
     for (let v = 0; v <= topV; v += 10000) {
       svg.append(s('line', { x1: M.left, x2: W - M.right, y1: y(v), y2: y(v), style: 'stroke:var(--grid)' }));
       svg.append(s('text', { x: M.left - 6, y: y(v) + 4, 'text-anchor': 'end' }, v / 1000));
     }
+    svg.append(s('line', { x1: M.left, x2: W - M.right, y1: y(avg), y2: y(avg), style: 'stroke:var(--ink-2);stroke-dasharray:4 4' }));
+    svg.append(s('text', { x: W - M.right, y: y(avg) - 5, 'text-anchor': 'end', style: 'font-size:11px;fill:var(--ink-2)' }, `${avgLabel} ${km(avg)} km`));
     weeks.forEach((w, i) => {
-      const x = M.left + i * bw + bw * 0.18;
-      const cx = x + bw * 0.32;
-      svg.append(s('rect', { x, y: y(w.run_distance_m), width: bw * 0.64, height: Math.max(H - M.bottom - y(w.run_distance_m), 0), rx: 3, style: 'fill:var(--series-1)' },
-        s('title', {}, `${w.week_start} 起的一週：${km(w.run_distance_m)} km、${w.run_count} 次跑步、重訓 ${w.strength_count} 次`)));
-      const mark = w.missing_values ? '*' : '';
-      if (narrow) {
-        svg.append(s('text', { x: cx, y: y(w.run_distance_m) - 20, 'text-anchor': 'middle', style: 'fill:var(--ink-2)' }, `${km(w.run_distance_m)}${mark}`));
-        svg.append(s('text', { x: cx, y: y(w.run_distance_m) - 6, 'text-anchor': 'middle' }, `${w.run_count} 次`));
-      } else {
-        svg.append(s('text', { x: cx, y: y(w.run_distance_m) - 6, 'text-anchor': 'middle', style: 'fill:var(--ink-2)' }, `${km(w.run_distance_m)} km · ${w.run_count} 次${mark}`));
+      const gx = M.left + i * bw;
+      const cx = gx + bw / 2;
+      const band = s('rect', { x: gx + 1, y: M.top, width: bw - 2, height: H - M.top - 4, rx: 4, style: 'fill:var(--surface-2);opacity:0' });
+      svg.append(band);
+      svg.append(s('rect', { x: cx - bw * 0.32, y: y(w.run_distance_m), width: bw * 0.64, height: Math.max(axisY - y(w.run_distance_m), 0), rx: 3, style: 'fill:var(--series-1)' }));
+      // one dot per run, wrapped into rows: the count is read by shape, the exact number is in the tooltip
+      for (let k = 0; k < w.run_count; k++) {
+        const row = Math.floor(k / perRow);
+        const inRow = Math.min(w.run_count - row * perRow, perRow);
+        const col = k % perRow;
+        svg.append(s('circle', { cx: cx + (col - (inRow - 1) / 2) * 9, cy: axisY + 10 + row * 9, r: 3.2, style: 'fill:var(--series-1)' }));
       }
-      if (!narrow || i % 2 === 1) svg.append(s('text', { x: cx, y: H - 10, 'text-anchor': 'middle' }, md(w.week_start)));
+      if (bw >= 44 || i % 2 === 1) svg.append(s('text', { x: cx, y: H - 6, 'text-anchor': 'middle' }, md(w.week_start)));
+      const end = new Date(`${w.week_start}T00:00:00`);
+      end.setDate(end.getDate() + 6);
+      const lines = [`${md(w.week_start)}–${end.getMonth() + 1}/${end.getDate()}`,
+        `跑步 ${kmText(w.run_distance_m)} · ${w.run_count} 次 · ${clock(w.run_time_s)}`,
+        w.run_count ? `最長一次 ${kmText(w.longest_run_m)}` : '沒有跑步',
+        `重訓 ${w.strength_count} 次${w.strength_count ? ` · ${clock(w.strength_time_s)}` : ''}`,
+        `與${avgLabel} ${signed((w.run_distance_m - avg) / 1000)} km`];
+      if (!complete.includes(w)) lines.push('這週還沒結束');
+      if (w.missing_values) lines.push(`${w.missing_values} 筆缺距離或時間，未計入`);
+      hitTarget(svg, { x: gx, y: M.top, width: bw, height: H - M.top }, lines.join('；'),
+        () => { band.style.opacity = 1; tip.show(lines, cx, y(w.run_distance_m), W); },
+        () => { band.style.opacity = 0; tip.hide(); });
     });
+    svg.append(s('text', { x: 0, y: axisY + 13, style: 'font-size:11px' }, '次'));
     return svg;
   });
+  host.prepend(plot);
+  const legend = h('div', { class: 'legend', style: 'display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--ink-2);margin-bottom:6px' },
+    h('span', {}, h('span', { class: 'legend-swatch', style: 'background:var(--series-1)' }), '跑步距離（km）'),
+    h('span', {}, h('span', { class: 'legend-swatch', style: 'background:var(--series-1);border-radius:50%' }), '每個點＝ 1 次跑步'),
+    h('span', {}, h('span', { class: 'legend-swatch', style: 'border-top:2px dashed var(--ink-2);height:0;border-radius:0' }), avgLabel),
+    h('span', { class: 'muted' }, '滑過或點一下該週看數字'));
   return taggedSection(
     `每週跑量（最近 ${weeks.length} 週）`,
     ['calc'],
-    h('div', { class: 'card' }, chart),
-    h('p', { class: 'note' }, '長條是跑步距離（km，週一起算），標籤是距離（km）與次數；橫軸是該週的週一。最新一週可能還沒結束。',
-      weeks.some((w) => w.missing_values) ? ' * 該週有活動缺距離或時間，缺值不計入加總。' : '')
+    h('div', { class: 'card' }, legend, host),
+    h('p', { class: 'note' }, '長條高度是距離，下方的點是次數（距離與次數分開畫，才不會互相干擾）；週一起算，最新一週可能還沒結束。鍵盤可用 Tab 逐週查看。')
   );
 }
 
