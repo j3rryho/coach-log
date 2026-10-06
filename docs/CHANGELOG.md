@@ -2,6 +2,12 @@
 
 ## 2026-10-06（branch `feat/gae265-demo`）
 
+### 專案搬移（10:30 後）
+
+- 使用者把專案從 `~/Downloads/coach-log` 搬到 `~/Documents/Vibe-Coding/coach-log`（`running_page` 一起搬到 `~/Documents/Vibe-Coding/running_page`）。HANDOFF、RESUME_PROMPT、PLAN、README 已改為新路徑；下方舊紀錄中的 `~/Downloads/...` 保留原樣，代表當時的位置。
+- `serve.mjs` 新增第二個參數指定要服務的資料夾（預設 `site/`），例如 `node serve.mjs 8124 presentation` 開 HTML 版簡報；新增 `.png` 的 content-type。
+- 預覽設定改放 `~/Documents/Vibe-Coding/.claude/launch.json`（`coach-log`、`coach-log-slides`、`running-page`）。
+
 ### 新增
 
 | 項目 | 檔案 | 理由／影響 | 驗證 |

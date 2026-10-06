@@ -39,7 +39,7 @@ node serve.mjs 8123       # 或 python3 -m http.server 8123 --directory site
 
 `data/real/` 不進 git。沒有它時 `build.py` 會提示改用 `--dataset demo`。
 
-> 在 Claude 桌面 App 的預覽窗格裡，App 啟動的 `/usr/bin/python3` 讀不到 `~/Downloads`（回 404），請用 `node serve.mjs`。
+> 在 Claude 桌面 App 的預覽窗格裡，App 啟動的 `/usr/bin/python3` 讀不到 `~/Downloads`（回 404；`~/Documents` 等受保護資料夾可能也一樣），請用 `node serve.mjs`。
 
 ### 新增一堂課（正式流程）
 
@@ -83,6 +83,12 @@ python3 -m unittest discover -s tests
 cd presentation && npm install
 node capture.mjs          # 網站要先在 :8123 執行；用 headless Chrome 擷取截圖
 node build_deck.js        # 產生 2026-10-08-project-demo.pptx 與 speaker-notes.md
+```
+
+HTML 版簡報（`presentation/coach-log-slides.html`，18 頁，用同一批截圖）：
+
+```bash
+node serve.mjs 8124 presentation   # 開 http://localhost:8124 ；← → 換頁、N 講稿、F 全螢幕
 ```
 
 ## 專案結構

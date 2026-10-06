@@ -2,10 +2,10 @@
 
 最後更新：2026-10-06 07:50（+08:00）· 階段 3：網站與簡報 P0 完成，文件已整理
 
-- **專案位置**：`~/Downloads/coach-log`（macOS，使用者 se-iauho）
+- **專案位置**：`~/Documents/Vibe-Coding/coach-log`（macOS，使用者 se-iauho；2026-10-06 從 `~/Downloads/coach-log` 搬來，舊路徑已不存在）
 - **分支**：`feat/gae265-demo`（從 `main` 的 `ed0466e` 開出；**未合併、未推送，沒有 remote**）
 - **Commits**（`git log --oneline main..feat/gae265-demo`）：`77f0458` 計算層／示範資料／測試 → `354d8b2` 網站功能 → `5e5fec3` 簡報、講稿與交接文件
-- **相關但不屬於本專案**：`~/Downloads/running_page`（branch `mvp/coach-insights`，未提交）。10/5 上午的 running_page 版 MVP，已被本專案取代，**不要動、不要刪**，除非使用者要求。
+- **相關但不屬於本專案**：`~/Documents/Vibe-Coding/running_page`（branch `mvp/coach-insights`，未提交）。10/5 上午的 running_page 版 MVP，已被本專案取代，**不要動、不要刪**，除非使用者要求。
 
 ## 狀態
 
@@ -17,6 +17,7 @@
 | 真實／示範資料切換與標示；載入、空資料、錯誤狀態 | 完成 | 空資料集與缺少 site.json 都在瀏覽器檢查過 |
 | AI 解說：10/4 Base、10/5 Sprint | 完成 | 97＋68 筆依據通過 build.py |
 | 簡報 12 頁＋講稿 | 完成 | `presentation/2026-10-08-project-demo.pptx`、`presentation/speaker-notes.md` |
+| HTML 版簡報 18 頁 | 完成 | `presentation/coach-log-slides.html`（frontend-slides、Neo-Grid Bold、講者導向；講稿內嵌，按 N 顯示）；`node serve.mjs 8124 presentation` 後開 http://localhost:8124 ；截圖共用 `presentation/images/` |
 | 每天自動擷取課表快照 | 未開始 | 目前全靠在 Claude Code 對話中手動擷取 |
 | 跑前就產生的課表解說 | 未開始 | 10/5 Sprint 的「課表解說」只用跑前快照，但文字是跑完才寫的（網站與簡報都有寫明） |
 | RPE／疲勞感／訓練筆記 | 未開始 | |
@@ -25,7 +26,7 @@
 ## 啟動與測試
 
 ```bash
-cd ~/Downloads/coach-log
+cd ~/Documents/Vibe-Coding/coach-log
 python3 build.py                        # 真實資料（data/real/，只在這台電腦）
 python3 build.py --dataset demo         # 示範資料（repo 內）
 python3 -m unittest discover -s tests   # 17 項
@@ -64,7 +65,7 @@ cd presentation && npm install && node capture.mjs && node build_deck.js
   - `inbody`（rwestergren/inbody-api-mcp）：`list_scans`、`get_scan`、`get_scan_count`；`get_profile` 含姓名與 email，刻意不呼叫。
 - MCP 回應過大時 Claude Code 會存到 `~/.claude/projects/.../tool-results/*.txt`，把它複製進 `data/real/raw/<日>/`（capture 記為 `mcp_result_file`）。
 - 讀取 Claude Code 的 MCP 設定檔被權限擋下（credential exploration），所以沒有「腳本直接啟動 MCP」的做法；快照只能在對話中擷取。
-- 預覽：桌面 App 的預覽設定在 `~/Downloads/.claude/launch.json`（名稱 `coach-log`，用 `node serve.mjs 8123`）。App 啟動的 `/usr/bin/python3` 讀不到 Downloads。
+- 預覽：桌面 App 的預覽設定在 `~/Documents/Vibe-Coding/.claude/launch.json`（名稱 `coach-log`，用 `node serve.mjs 8123`；`coach-log-slides`，用 `node serve.mjs 8124 presentation` 開 HTML 版簡報 `coach-log-slides.html`）。App 啟動的 `/usr/bin/python3` 讀不到 `~/Downloads`（已確認）；`~/Documents` 同屬 macOS 受保護資料夾，未驗證，一律用 node。
 - 系統 `python3` 是 3.9.6：`build.py` 不要用 3.10+ 語法。
 - 簡報檢查：沒有 LibreOffice。PowerPoint 匯出要存到它的沙盒資料夾 `~/Library/Containers/com.microsoft.Powerpoint/Data/`，存到其他位置會卡在權限對話框。
 

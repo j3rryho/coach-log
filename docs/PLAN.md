@@ -28,7 +28,7 @@
 
 | 方案 | 狀態 | 評估 |
 |---|---|---|
-| 延伸 running_page（`~/Downloads/running_page`，branch `mvp/coach-insights`） | 10/5 已做出 MVP，未提交 | 基底以活動地圖、熱力圖為主；Node 20+、pnpm、Vite、React、Mapbox 依賴多；run_id 用開始時間，課表配對要繞路；Python 端需大量第三方套件 |
+| 延伸 running_page（`~/Documents/Vibe-Coding/running_page`，branch `mvp/coach-insights`） | 10/5 已做出 MVP，未提交 | 基底以活動地圖、熱力圖為主；Node 20+、pnpm、Vite、React、Mapbox 依賴多；run_id 用開始時間，課表配對要繞路；Python 端需大量第三方套件 |
 | **自製 coach-log**（本專案） | 10/5 已做出 MVP | 以「課表 vs 實際」為中心；網站零依賴（HTML/CSS/ES modules）；`build.py` 只用 Python 標準函式庫，符合課程「禁用第三方套件」的習慣；驗證關卡寫在同一支程式 |
 
 - **重用**：running_page 的觀念（靜態 JSON → 前端、資料同步與網站分離）；10/5 在 running_page 寫的 10/4 解說內容（重新驗證後搬過來）。

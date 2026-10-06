@@ -1,11 +1,12 @@
-// Minimal static server for local preview: node serve.mjs [port]
+// Minimal static server for local preview: node serve.mjs [port] [dir]
+// dir defaults to site/; e.g. `node serve.mjs 8124 presentation` serves the HTML deck.
 // (python3 -m http.server --directory site works too.)
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = join(fileURLToPath(new URL('.', import.meta.url)), 'site');
+const root = join(fileURLToPath(new URL('.', import.meta.url)), process.argv[3] ?? 'site');
 const port = Number(process.argv[2] ?? 8123);
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -13,6 +14,7 @@ const types = {
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.png': 'image/png',
 };
 
 createServer(async (req, res) => {

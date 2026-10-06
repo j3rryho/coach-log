@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coach Log</title>
+<!--
+  Coach Log · GAE265 個人專題簡報（2026-10-08）
+  以 frontend-slides（zarazhangrui/frontend-slides）產生，風格：Neo-Grid Bold，講者導向。
+  開啟：網站資料夾要用 http 伺服器開（截圖在 images/，由 capture.mjs 產生、不進 git）。
+  操作：← → / 空白鍵 / 滾輪 / 滑動 換頁；N 顯示講稿；F 全螢幕；E 編輯文字（Ctrl+S 存檔）。
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+/* ===========================================
+   THEME TOKENS (Neo-Grid Bold)
+   改顏色只要改這裡
+   =========================================== */
+:root {
+    --paper: #F5F4EF;
+    --bg: #ECECE8;
+    --ink: #0A0A0A;
+    --lemon: #E6FF3D;
+    --muted: #8A8A85;
+    --stage-bg: #1A1A1A;
+    --slide-bg: var(--bg);
+
+    --sans: 'Space Grotesk', 'Noto Sans TC', 'Helvetica Neue', sans-serif;
+    --cjk: 'Noto Sans TC', 'Space Grotesk', sans-serif;
+    --mono: 'JetBrains Mono', 'Noto Sans TC', ui-monospace, monospace;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE (viewport-base.css, full copy)
+   =========================================== */
+html,
+body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+.deck-viewport {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--stage-bg, #000);
+}
+.deck-stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    transform-origin: 0 0;
+    background: var(--slide-bg, #fff);
+}
+.slide {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    display: block;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    background: var(--slide-bg, #fff);
+}
+.slide.active,
+.slide.visible {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 1;
+}
+img,
+video,
+canvas,
+svg {
+    max-width: 100%;
+    max-height: 100%;
+}
+.deck-controls {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    z-index: 1000;
+}
+@media print {
+    html,
+    body {
+        width: 1920px;
+        height: auto;
+        overflow: visible;
+        background: #fff;
+    }
+    .deck-viewport {
+        position: static;
+        overflow: visible;
+        background: #fff;
+    }
+    .deck-stage {
+        position: static;
+        width: auto;
+        height: auto;
+        transform: none !important;
+        background: none;
+    }
+    .slide {
+        position: relative;
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        width: 1920px;
+        height: 1080px;
+        break-after: page;
+        page-break-after: always;
+    }
+    .slide:last-child {
+        break-after: auto;
+        page-break-after: auto;
+    }
+    .deck-controls {
+        display: none !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.2s !important;
+    }
+}
+
+/* ===========================================
+   UNIVERSAL FRAME: 12 × 8 grid, 40px inset, 12px gap
+   每張投影片都用 grid-column / grid-row 排版
+   =========================================== */
+.slide { font-family: var(--sans); color: var(--ink); }
+.frame {
+    position: absolute;
+    inset: 40px;
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    gap: 12px;
+}
+.p {
+    position: relative;
+    overflow: hidden;
+    background: var(--paper);
+    padding: 32px 36px;
+    min-width: 0;
+    min-height: 0;
+}
+.p.ink { background: var(--ink); color: var(--paper); }
+.p.lemon { background: var(--lemon); color: var(--ink); }
+.col { display: flex; flex-direction: column; }
+.between { justify-content: space-between; }
+.end { justify-content: flex-end; }
+.center { justify-content: center; }
+
+/* ===========================================
+   TYPOGRAPHY
+   Latin 顯示字：Space Grotesk 700 大寫；中文：Noto Sans TC 900、字距 0
+   =========================================== */
+.lbl {
+    font: 400 22px/1.35 var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    opacity: 0.85;
+}
+.lbl-sm { font: 400 16px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.1em; opacity: 0.8; }
+.disp {
+    font: 700 132px/0.9 var(--sans);
+    text-transform: uppercase;
+    letter-spacing: -0.03em;
+}
+.t {            /* 中文內容頁標題 */
+    font: 900 76px/1.3 var(--cjk);
+    letter-spacing: 0;
+}
+.t-lg { font: 900 104px/1.15 var(--cjk); }
+.t-xl { font: 900 168px/1.08 var(--cjk); }
+.sub { font: 900 52px/1.25 var(--cjk); }
+.h { font: 900 44px/1.25 var(--cjk); }
+.h3 { font: 700 32px/1.3 var(--cjk); }
+.body { font: 400 28px/1.6 var(--cjk); }
+.body-sm { font: 400 23px/1.6 var(--cjk); }
+.stat {
+    font: 700 156px/0.9 var(--sans);
+    letter-spacing: -0.04em;
+}
+.stat-lg { font: 700 240px/0.85 var(--sans); letter-spacing: -0.05em; }
+.stat-sm { font: 700 96px/0.9 var(--sans); letter-spacing: -0.03em; }
+.secnum { font: 700 320px/0.85 var(--sans); letter-spacing: -0.05em; }
+.code { font: 500 26px/1.4 var(--mono); letter-spacing: 0.02em; }
+.dim { opacity: 0.72; }
+mark { background: var(--lemon); color: var(--ink); padding: 0 8px; }
+.ink mark { background: var(--lemon); color: var(--ink); }
+.lemon mark { background: var(--ink); color: var(--lemon); }
+em { font-style: normal; color: var(--lemon); }
+.lemon em, .p:not(.ink) em { color: inherit; background: var(--lemon); }
+ul.list { list-style: none; display: flex; flex-direction: column; gap: 22px; }
+ul.list li { position: relative; padding-left: 38px; font: 400 28px/1.5 var(--cjk); }
+ul.list li::before { content: ''; position: absolute; left: 0; top: 15px; width: 16px; height: 16px; background: currentColor; }
+.lemon ul.list li::before { background: var(--ink); }
+
+/* ===========================================
+   DECORATIVE VOCABULARY
+   corner-mark（2×2 方塊）、page number、arrow、pills
+   =========================================== */
+.cm { position: absolute; top: 22px; right: 22px; width: 36px; height: 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cm i { background: currentColor; }
+.cm i:nth-child(2) { background: transparent; }
+.blockmark { width: 96px; height: 96px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.blockmark i:nth-child(1), .blockmark i:nth-child(4) { background: currentColor; }
+.pagenum {
+    position: absolute; left: 40px; bottom: 2px; z-index: 5;   /* 落在 40px 外框裡，不壓到面板內容 */
+    padding: 9px 16px;
+    font: 400 18px/1 var(--mono); letter-spacing: 0.04em;
+    background: var(--paper); color: var(--ink);
+}
+.pagenum.invert { background: var(--ink); color: var(--paper); }
+.pagenum.lemon { background: var(--lemon); }
+.arrow { width: 44px; height: 44px; flex: none; }
+.pill { display: inline-block; padding: 6px 14px; font: 500 18px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.pill.yes { background: var(--lemon); color: var(--ink); }
+.pill.part { background: var(--paper); color: var(--ink); border: 1.5px solid var(--ink); }
+.pill.no { background: var(--ink); color: var(--paper); }
+.tag { display: inline-block; padding: 6px 14px; font: 500 20px/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; background: var(--ink); color: var(--paper); align-self: flex-start; }
+.ink .tag { background: var(--lemon); color: var(--ink); }
+.lemon .tag { background: var(--ink); color: var(--lemon); }
+
+/* 截圖面板：網站實際畫面 */
+.shot { background: var(--paper); padding: 28px; display: flex; flex-direction: column; gap: 16px; }
+.shot img { display: block; width: 100%; height: auto; object-fit: contain; object-position: left top; border: 1.5px solid var(--ink); background: #fff; }
+.shot .fill { flex: 1; min-height: 0; position: relative; }
+.shot .fill img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: left top; border: 0; background: none; }
+
+/* 比較表 */
+table.grid { width: 100%; border-collapse: collapse; font-family: var(--cjk); }
+table.grid th { background: var(--ink); color: var(--paper); font: 500 17px/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; text-align: left; padding: 16px 22px; }
+table.grid td { padding: 0 22px; height: 88px; border-bottom: 1.5px solid var(--ink); border-right: 1.5px solid var(--ink); font: 400 25px/1.4 var(--cjk); vertical-align: middle; }
+table.grid td:last-child { border-right: 0; }
+table.grid td:first-child { font-weight: 700; }
+
+/* ===========================================
+   ANIMATION：面板依序浮現（只在 .visible 投影片）
+   =========================================== */
+.frame > * {
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity 0.6s var(--ease), transform 0.6s var(--ease);
+}
+.slide.visible .frame > * { opacity: 1; transform: none; }
+.slide.visible .frame > *:nth-child(2) { transition-delay: 0.06s; }
+.slide.visible .frame > *:nth-child(3) { transition-delay: 0.12s; }
+.slide.visible .frame > *:nth-child(4) { transition-delay: 0.18s; }
+.slide.visible .frame > *:nth-child(5) { transition-delay: 0.24s; }
+.slide.visible .frame > *:nth-child(6) { transition-delay: 0.30s; }
+.slide.visible .frame > *:nth-child(7) { transition-delay: 0.36s; }
+.slide.visible .frame > *:nth-child(8) { transition-delay: 0.42s; }
+@media print { .frame > * { opacity: 1 !important; transform: none !important; } }
+
+/* ===========================================
+   PRESENTER CHROME（在投影片外）：進度條、講稿、編輯
+   =========================================== */
+.progress { position: fixed; left: 0; top: 0; height: 4px; background: var(--lemon); z-index: 1000; transition: width 0.3s var(--ease); }
+aside.notes { display: none; }
+.notes-panel {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1001;
+    max-height: 38vh; overflow: auto;
+    background: rgba(10,10,10,0.94); color: var(--paper);
+    font: 400 18px/1.7 var(--cjk); padding: 18px 28px 24px;
+    border-top: 3px solid var(--lemon);
+    transform: translateY(100%); transition: transform 0.3s var(--ease);
+}
+.notes-panel.open { transform: none; }
+.notes-panel b { font: 500 13px/1 var(--mono); letter-spacing: 0.12em; color: var(--lemon); display: block; margin-bottom: 8px; }
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle {
+    position: fixed; top: 16px; left: 16px; z-index: 10001;
+    font: 500 14px/1 var(--mono); letter-spacing: 0.1em; padding: 10px 14px;
+    background: var(--lemon); color: var(--ink); border: 0; cursor: pointer;
+    opacity: 0; pointer-events: none; transition: opacity 0.3s ease;
+}
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+body.editing [data-edit] { outline: 2px dashed rgba(230,255,61,0.9); outline-offset: 2px; cursor: text; }
+@media print { .progress, .notes-panel, .edit-hotzone, .edit-toggle { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- ============ 01 封面 ============ -->
+<section class="slide active" data-title="封面">
+  <div class="frame">
+    <div class="p col between" style="grid-column:1/span 8;grid-row:1/span 5;padding:40px 44px">
+      <div class="cm"><i></i><i></i><i></i><i></i></div>
+      <span class="lbl">GAE265 / 個人專題 / 2026-10-08</span>
+      <h1 class="disp" style="font-size:230px;line-height:.86;letter-spacing:-.05em">Coach<br>Log</h1>
+      <p class="sub">課表、實際、AI 解說——<br>每一句都附依據</p>
+    </div>
+    <div class="p ink" style="grid-column:9/span 4;grid-row:1/span 8;padding:0;display:flex;align-items:center;justify-content:center">
+      <img src="images/shot-mobile-home.png" alt="Coach Log 手機版首頁" style="width:84%;height:92%;object-fit:cover;object-position:top">
+    </div>
+    <div class="p lemon col between" style="grid-column:1/span 3;grid-row:6/span 3">
+      <span class="lbl">目標賽 / Taipei Half</span><div class="stat-sm">12.20</div><span class="body-sm">台北馬拉松半馬</span>
+    </div>
+    <div class="p ink col between" style="grid-column:4/span 3;grid-row:6/span 3">
+      <span class="lbl">Goal time</span><div class="stat-sm">1:32:30</div><span class="body-sm">讀自 Garmin 行事曆</span>
+    </div>
+    <div class="p col between" style="grid-column:7/span 2;grid-row:6/span 3">
+      <span class="lbl">Speaker</span><span class="h">何世耀</span>
+    </div>
+  </div>
+  <aside class="notes">大家好，我的專題叫 Coach Log。我用 Garmin Forerunner 955 Solar 跟著 Garmin Coach 的課表備賽，這個網站把「Coach 開的課表」「我實際跑出來的資料」和「AI 的解說」放在一起，而且每一句 AI 說的話都能點開看依據。右邊是網站在手機上的樣子，等一下會現場展示。（約 30 秒）</aside>
+</section>
+
+<!-- ============ 02 問題 ============ -->
+<section class="slide" data-title="問題">
+  <div class="frame">
+    <div class="p ink col between" style="grid-column:1/span 12;grid-row:1/span 3;padding:36px 44px">
+      <span class="lbl">01 / 問題</span>
+      <h2 class="t">手錶給了課表，<br>卻沒<mark>告訴我做得怎樣</mark></h2>
+    </div>
+    <div class="p col between" style="grid-column:1/span 4;grid-row:4/span 5">
+      <div class="stat">01</div>
+      <div><h3 class="h">看不懂理由</h3><p class="body dim" style="margin-top:12px">只有步驟和代碼<br><span class="code">ANAEROBIC_SPEED</span></p></div>
+    </div>
+    <div class="p col between" style="grid-column:5/span 4;grid-row:4/span 5">
+      <div class="stat">02</div>
+      <div><h3 class="h">計畫與實際分散</h3><p class="body dim" style="margin-top:12px">Coach、FIT 檔、Connect<br>要自己翻三個地方</p></div>
+    </div>
+    <div class="p lemon col between" style="grid-column:9/span 4;grid-row:4/span 5">
+      <div class="stat">03</div>
+      <div><h3 class="h">過了就讀不到</h3><p class="body" style="margin-top:12px">Coach 每天重排<br>API 只回當週</p></div>
+    </div>
+  </div>
+  <div class="pagenum lemon">02 / 18</div>
+  <aside class="notes">先講問題。Garmin Coach 每天會給我一堂課，但三件事讓我很難從中學到東西：第一，課表只有步驟和一個代碼，像 ANAEROBIC_SPEED，為什麼這樣排沒有說明；第二，課表在 Coach、每一圈的資料在 FIT 檔、天氣和訓練效果在 Connect，要對照得自己翻；第三，Coach 每天重排，API 只給當週，過了那天就讀不到原本的課表。（約 40 秒）</aside>
+</section>
+
+<!-- ============ 03 使用情境 ============ -->
+<section class="slide" data-title="使用情境">
+  <div class="frame">
+    <div class="p lemon col between" style="grid-column:1/span 6;grid-row:1/span 8;padding:44px">
+      <div class="cm"><i></i><i></i><i></i><i></i></div>
+      <span class="lbl">Before / 訓前</span>
+      <h2 class="t-lg">今天這堂<br>要怎麼跑？</h2>
+      <p class="body">步驟、目標配速與心率，<br>以及這堂課可能的訓練目的</p>
+    </div>
+    <div class="p ink col between" style="grid-column:7/span 6;grid-row:1/span 8;padding:44px">
+      <span class="lbl">After / 訓後</span>
+      <h2 class="t-lg">我有照課表嗎？<br><em>差在哪？</em></h2>
+      <p class="body dim">每一段的時間、配速、心率<br>是否落在目標內、偏多少</p>
+    </div>
+  </div>
+  <div class="pagenum">03 / 18</div>
+  <aside class="notes">所以我想要的就是兩個時間點：訓前看懂今天這堂要怎麼跑、目標是什麼；訓後知道有沒有照表、哪一段偏離、偏多少。（約 15 秒）</aside>
+</section>
+
+<!-- ============ 04 使用者與價值 ============ -->
+<section class="slide" data-title="使用者與價值">
+  <div class="frame">
+    <div class="p ink col between" style="grid-column:1/span 5;grid-row:1/span 8;padding:40px 44px">
+      <span class="lbl">目標使用者</span>
+      <h2 class="sub">用 Garmin Coach<br>備賽的跑者</h2>
+      <div><div class="stat">12.20</div><p class="body-sm dim" style="margin-top:10px">台北馬拉松半馬・Coach 計畫終點</p></div>
+      <div><div class="stat-sm">1:32:30</div><p class="body-sm dim" style="margin-top:10px">目標時間・來自 Garmin 行事曆</p></div>
+    </div>
+    <div class="p col center" style="grid-column:6/span 7;grid-row:1/span 2">
+      <h2 class="t">三個產品價值</h2>
+    </div>
+    <div class="p col between" style="grid-column:6/span 7;grid-row:3/span 2">
+      <span class="lbl">01</span>
+      <div style="display:flex;gap:36px;align-items:baseline"><h3 class="h" style="flex:none">課前看懂</h3><p class="body-sm dim">把 Coach 步驟與代碼整理成看得懂的課表</p></div>
+    </div>
+    <div class="p col between" style="grid-column:6/span 7;grid-row:5/span 2">
+      <span class="lbl">02</span>
+      <div style="display:flex;gap:36px;align-items:baseline"><h3 class="h" style="flex:none">課後對照</h3><p class="body-sm dim">逐步比較每段時間、配速、心率</p></div>
+    </div>
+    <div class="p lemon col between" style="grid-column:6/span 7;grid-row:7/span 2">
+      <span class="lbl">03</span>
+      <div style="display:flex;gap:36px;align-items:baseline"><h3 class="h" style="flex:none">每句可追溯</h3><p class="body-sm">AI 的每句話都能展開依據</p></div>
+    </div>
+  </div>
+  <div class="pagenum lemon">04 / 18</div>
+  <aside class="notes">目標使用者先是我自己：用 Garmin Coach 備賽的跑者。我的目標賽是 12 月 20 日台北馬拉松半馬，目標 1 小時 32 分 30 秒，這兩個數字是網站從 Garmin 行事曆讀出來的。產品價值是三件事：課前看懂、課後對照、每句話都能追溯。第三點是這個專題最在意的：AI 很容易講得頭頭是道，但數字錯了沒人知道，所以我把「數字」交給程式、把「解讀」交給 AI，而且每一句都要附依據。（約 50 秒）</aside>
+</section>
+
+<!-- ============ 05 Section 02 ============ -->
+<section class="slide" data-title="系統設計">
+  <div class="frame">
+    <div class="p lemon col end" style="grid-column:1/span 5;grid-row:1/span 8;padding:40px 44px">
+      <div class="secnum">02</div>
+    </div>
+    <div class="p ink col between" style="grid-column:6/span 7;grid-row:1/span 8;padding:44px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start"><span class="lbl">Section 02</span><div class="blockmark" style="color:var(--lemon)"><i></i><i></i><i></i><i></i></div></div>
+      <div><h2 class="t-xl">系統設計</h2><p class="sub dim" style="margin-top:24px;font-weight:700;font-size:44px">本機產生解說，網站只讀靜態檔</p></div>
+    </div>
+  </div>
+  <div class="pagenum">05 / 18</div>
+  <aside class="notes">接下來講系統怎麼設計。（約 5 秒）</aside>
+</section>
+
+<!-- ============ 06 架構 ============ -->
+<section class="slide" data-title="系統架構">
+  <div class="frame">
+    <div class="p col center" style="grid-column:1/span 12;grid-row:1/span 2;padding:28px 44px">
+      <h2 class="t">本機產生解說，網站<mark>只讀靜態檔</mark></h2>
+    </div>
+    <div class="p col between" style="grid-column:1/span 2;grid-row:3/span 4">
+      <span class="lbl-sm">01 裝置</span>
+      <div><p class="h3">Forerunner 955</p><p class="h3" style="margin-top:14px">InBody H20N</p></div>
+    </div>
+    <div class="p col between" style="grid-column:3/span 2;grid-row:3/span 4">
+      <span class="lbl-sm">02 帳號</span>
+      <div><p class="h3">Garmin Connect</p><p class="h3" style="margin-top:14px">InBody App</p></div>
+    </div>
+    <div class="p col between" style="grid-column:5/span 2;grid-row:3/span 4">
+      <span class="lbl-sm">03 MCP・唯讀</span>
+      <div><p class="code" style="font-size:24px">garmin_mcp</p><p class="code" style="font-size:24px;margin-top:14px">inbody-api-mcp</p></div>
+    </div>
+    <div class="p ink col between" style="grid-column:7/span 2;grid-row:3/span 4">
+      <span class="lbl-sm">04 Claude Code</span>
+      <div><p class="h3">原始快照<br><span class="body-sm dim">工具・參數・時間・sha256</span></p><p class="h3" style="margin-top:14px">AI 解說 JSON<br><span class="body-sm dim">每句附依據</span></p></div>
+    </div>
+    <div class="p col between" style="grid-column:9/span 2;grid-row:3/span 4">
+      <span class="lbl-sm">05 驗證＋計算</span>
+      <div><p class="code">build.py</p><p class="body-sm dim" style="margin-top:10px">只用 Python 標準函式庫</p></div>
+    </div>
+    <div class="p lemon col between" style="grid-column:11/span 2;grid-row:3/span 4">
+      <span class="lbl-sm">06 網站</span>
+      <div><p class="code">site.json</p><p class="h3" style="margin-top:10px">HTML／CSS／JS</p></div>
+    </div>
+    <div class="p ink" style="grid-column:1/span 10;grid-row:7/span 2;display:flex;align-items:center;gap:28px;padding:0 44px">
+      <svg class="arrow" viewBox="0 0 64 64" style="color:var(--lemon)"><path d="M6 32h46M36 14l18 18-18 18" fill="none" stroke="currentColor" stroke-width="7"/></svg>
+      <p class="h">本機：帳號登入與 Claude Code 只在這裡</p>
+    </div>
+    <div class="p lemon col center" style="grid-column:11/span 2;grid-row:7/span 2">
+      <p class="h3">不碰登入<br>不呼叫 AI</p>
+    </div>
+  </div>
+  <div class="pagenum invert">06 / 18</div>
+  <aside class="notes">架構從左到右：手錶同步到 Garmin Connect，InBody 體脂計同步到 InBody App，我在 Claude Code 裡接了兩個 MCP——garmin_mcp 和 inbody-api-mcp——帳號登入都在本機。Claude Code 把每次讀到的原始回應存成快照，並記下工具、參數、時間和 sha256；解說也寫成 JSON。接著 build.py（只用 Python 標準函式庫）驗證和計算，輸出一個 site.json。最右邊的網站只讀這個檔，不碰任何登入，也不呼叫 AI。（約 60 秒）</aside>
+</section>
+
+<!-- ============ 07 三層資料 ============ -->
+<section class="slide" data-title="三層資料">
+  <div class="frame">
+    <div class="p col between" style="grid-column:1/span 12;grid-row:1/span 2;padding:28px 44px">
+      <span class="lbl">核心原則 / 10/5 Sprint 的例子</span>
+      <h2 class="t">數字交給程式，<mark>解讀交給 AI</mark></h2>
+    </div>
+    <div class="p col between" style="grid-column:1/span 4;grid-row:3/span 6">
+      <span class="tag">Garmin 原始資料</span>
+      <div><p class="stat-sm" style="font-size:84px">6.416<br>5.555</p><p class="code" style="margin-top:8px">m/s</p></div>
+      <p class="body-sm dim">Coach API 給的衝刺目標<br>直接來自 MCP 快照</p>
+    </div>
+    <div class="p col between" style="grid-column:5/span 4;grid-row:3/span 6">
+      <span class="tag">程式計算</span>
+      <div><p class="stat-sm" style="font-size:84px">2:36–<br>3:00</p><p class="code" style="margin-top:8px">/km</p></div>
+      <p class="body-sm dim">build.py 排序換算；<br>對照 FIT 每圈：7/7 段比目標快</p>
+    </div>
+    <div class="p ink col between" style="grid-column:9/span 4;grid-row:3/span 6">
+      <span class="tag">AI 解讀</span>
+      <p class="h" style="font-size:40px">「衝得比課表更用力，刺激從速度偏向無氧容量」</p>
+      <p class="body-sm dim">Claude Code 撰寫<br>推論一律標明是推論</p>
+    </div>
+  </div>
+  <div class="pagenum">07 / 18</div>
+  <aside class="notes">這張是整個專題的核心原則。資料分三層：最左邊是 Garmin 原始資料，例如 Coach API 給的衝刺目標是 6.416 和 5.555 公尺每秒；中間是程式計算，build.py 把它排序、換算成每公里 2 分 36 到 3 分，再拿 FIT 每一圈的資料比對，算出 7 趟衝刺全部比目標快；最右邊才是 AI 解讀，例如「衝得比課表更用力，刺激從速度偏向無氧容量」，而且會標明這是推論。（約 50 秒）</aside>
+</section>
+
+<!-- ============ 08 驗證關卡 ============ -->
+<section class="slide" data-title="驗證關卡">
+  <div class="frame">
+    <div class="p lemon col between" style="grid-column:1/span 6;grid-row:1/span 8;padding:44px">
+      <div class="cm"><i></i><i></i><i></i><i></i></div>
+      <span class="lbl">驗證關卡 / build.py</span>
+      <h2 class="t-xl">對不上，<br>就不發布</h2>
+      <p class="body">AI 寫的每一句都要引用依據，<br>build.py 逐筆重新核對</p>
+    </div>
+    <div class="p ink col between" style="grid-column:7/span 6;grid-row:1/span 8;padding:44px">
+      <span class="lbl">五種依據</span>
+      <div style="display:flex;flex-direction:column;gap:26px">
+        <div><p class="h3">Garmin 原始值</p><p class="body-sm dim">快照 sha256 相符、欄位值相等</p></div>
+        <div><p class="h3">程式計算值</p><p class="body-sm dim">build.py 自己算出的同一個值</p></div>
+        <div><p class="h3">程式重算</p><p class="body-sm dim">用引用的數字把公式重算一次</p></div>
+        <div><p class="h3">個人背景</p><p class="body-sm dim">實驗室結果等，必須寫出處</p></div>
+        <div><p class="h3">bind</p><p class="body-sm dim">圖表上的目標線＝依據的值</p></div>
+      </div>
+    </div>
+  </div>
+  <div class="pagenum invert">08 / 18</div>
+  <aside class="notes">怎麼確保 AI 沒亂講？AI 寫的每一句都要引用依據，依據有五種：Garmin 原始值、程式計算值、程式重算、個人背景（必須寫來源）、以及圖表上的目標值。build.py 逐筆核對，任何一筆對不上就停止建置，不會發布。（約 30 秒）</aside>
+</section>
+
+<!-- ============ 09 Section 03 ============ -->
+<section class="slide" data-title="實際畫面">
+  <div class="frame">
+    <div class="p ink col between" style="grid-column:1/span 7;grid-row:1/span 8;padding:44px">
+      <span class="lbl">Section 03</span>
+      <div><h2 class="t-xl">實際畫面</h2><p class="sub dim" style="margin-top:24px;font-weight:700;font-size:44px">首頁 → 活動頁 → AI 解說</p></div>
+    </div>
+    <div class="p lemon col end" style="grid-column:8/span 5;grid-row:1/span 8;padding:40px 44px">
+      <div class="secnum" style="text-align:right">03</div>
+    </div>
+  </div>
+  <div class="pagenum lemon">09 / 18</div>
+  <aside class="notes">接下來是實際畫面，可以的話我直接切到網站展示（展示順序見講稿最後）；網站打不開就用接下來三頁截圖。（約 5 秒）</aside>
+</section>
+
+<!-- ============ 10 首頁 ============ -->
+<section class="slide" data-title="首頁">
+  <div class="frame">
+    <div class="shot" style="grid-column:1/span 9;grid-row:1/span 8">
+      <span class="lbl">首頁 / 真實資料・擷取於 10/5 23:34</span>
+      <img src="images/shot-home.png" alt="首頁：今天課表與目標賽倒數">
+      <img src="images/shot-week.png" alt="首頁：本週 Coach 課表">
+    </div>
+    <div class="p ink col center" style="grid-column:10/span 3;grid-row:1/span 2">
+      <h2 class="t" style="font-size:64px">首頁</h2>
+    </div>
+    <div class="p col between" style="grid-column:10/span 3;grid-row:3/span 2">
+      <span class="lbl-sm">01</span><div><p class="h3">今天的課表</p><p class="body-sm dim">跑完連到逐步對照</p></div>
+    </div>
+    <div class="p col between" style="grid-column:10/span 3;grid-row:5/span 2">
+      <span class="lbl-sm">02</span><div><p class="h3">目標賽倒數</p><p class="body-sm dim">讀自 Garmin 行事曆</p></div>
+    </div>
+    <div class="p lemon col between" style="grid-column:10/span 3;grid-row:7/span 2">
+      <span class="lbl-sm">03</span><div><p class="h3">每塊都標擷取時間</p><p class="body-sm">Coach 每天會重排</p></div>
+    </div>
+  </div>
+  <div class="pagenum invert">10 / 18</div>
+  <aside class="notes">首頁最上面是今天的 Coach 課表，跑完會顯示「已完成」並連到那筆活動；右邊是目標賽倒數；下面是 Coach 的本週課表。注意每一塊都標了擷取時間：Coach 每天會重排，所以網站看到的是「擷取當下」的版本。（約 40 秒）</aside>
+</section>
+
+<!-- ============ 11 逐步對照 ============ -->
+<section class="slide" data-title="逐步對照">
+  <div class="frame">
+    <div class="p col center" style="grid-column:1/span 9;grid-row:1/span 2;padding:28px 40px">
+      <span class="lbl">10/5 Sprint / 課表 vs 實際</span>
+      <h2 class="t" style="font-size:64px;margin-top:10px">照表完成，但<mark>衝刺比目標快</mark></h2>
+    </div>
+    <div class="shot" style="grid-column:1/span 9;grid-row:3/span 6;justify-content:center">
+      <img src="images/shot-compare.png" alt="課表 vs 實際逐步對照表">
+    </div>
+    <div class="p lemon col between" style="grid-column:10/span 3;grid-row:1/span 3">
+      <div class="stat">7/7</div><p class="body-sm">趟衝刺都比目標快端<br>2:36 /km 還快</p>
+    </div>
+    <div class="p ink col between" style="grid-column:10/span 3;grid-row:4/span 3">
+      <div class="stat">2:18</div><p class="body-sm dim">最快一趟・每公里配速</p>
+    </div>
+    <div class="p col between" style="grid-column:10/span 3;grid-row:7/span 2;padding:24px 28px">
+      <span class="tag">程式計算</span>
+      <p class="body-sm" style="font-size:21px;line-height:1.5">休息計畫 7 段，FIT 記到 6 段；照實呈現，原因未驗證</p>
+    </div>
+  </div>
+  <div class="pagenum lemon">11 / 18</div>
+  <aside class="notes">這是 10/5 晚上的 Sprint。中午我先存了 Coach 的課表快照，晚上跑完再抓 FIT 檔。手錶從課表啟動時，FIT 會內嵌課表步驟，每一圈也會標記屬於哪一步，所以程式可以逐步對照：熱身 5 分 37、緩和 5 分 24 都在目標內；7 趟衝刺平均 2 分 29，最快 2 分 18，全部比目標快端 2 分 36 還快。這張表完全是程式算的，沒有 AI 參與。（約 50 秒）</aside>
+</section>
+
+<!-- ============ 12 AI 解說 ============ -->
+<section class="slide" data-title="AI 解說">
+  <div class="frame">
+    <div class="shot" style="grid-column:1/span 7;grid-row:1/span 8;justify-content:center">
+      <span class="lbl">訓後回顧 / 展開依據</span>
+      <img src="images/shot-evidence.png" alt="AI 解說：一句話展開後的依據清單">
+    </div>
+    <div class="p ink col between" style="grid-column:8/span 5;grid-row:1/span 3;padding:36px 40px">
+      <span class="tag">AI 解讀</span>
+      <h2 class="t" style="font-size:64px">每句話都能<br><mark>展開依據</mark></h2>
+    </div>
+    <div class="p col between" style="grid-column:8/span 5;grid-row:4/span 3;padding:32px 40px">
+      <span class="lbl-sm">例：緩和跑心率接近 VT2</span>
+      <p class="h">緩和心率 157 ≈ VT2 155</p>
+      <p class="body-sm dim">程式計算＋個人背景（實驗室測驗，寫明來源）＋天氣</p>
+    </div>
+    <div class="p lemon" style="grid-column:8/span 5;grid-row:7/span 2;display:flex;align-items:center;gap:32px;padding:0 40px">
+      <div class="stat-sm">68</div><p class="h3">筆依據，全部通過<br>build.py 核對</p>
+    </div>
+  </div>
+  <div class="pagenum invert">12 / 18</div>
+  <aside class="notes">下面是 AI 解說，分三頁：訓後回顧、課表解說、欄位檢查。左邊是展開後的樣子，例如「緩和跑心率接近 VT2」這一句，引用了程式算的緩和心率 157、個人背景的 VT2 155（標明來源是實驗室測驗），還有天氣。AI 可以說明可能的訓練目的，但 Garmin 不公開排課理由，所以凡是推論都寫明是推論。這份 Sprint 解說共 68 筆依據，全部通過核對。（約 60 秒）</aside>
+</section>
+
+<!-- ============ 13 Section 04 ============ -->
+<section class="slide" data-title="實測與限制">
+  <div class="frame">
+    <div class="p lemon col end" style="grid-column:1/span 5;grid-row:1/span 8;padding:40px 44px">
+      <div class="secnum">04</div>
+    </div>
+    <div class="p ink col between" style="grid-column:6/span 7;grid-row:1/span 8;padding:44px">
+      <span class="lbl">Section 04</span>
+      <div><h2 class="t-xl">實測與限制</h2><p class="sub dim" style="margin-top:24px;font-weight:700;font-size:44px">Garmin Coach 資料到底能讀到什麼</p></div>
+    </div>
+  </div>
+  <div class="pagenum">13 / 18</div>
+  <aside class="notes">接著是我實際驗證 MCP 回傳欄位的結果，也是設計上最重要的限制。（約 5 秒）</aside>
+</section>
+
+<!-- ============ 14 欄位實測 ============ -->
+<section class="slide" data-title="欄位實測">
+  <div class="frame">
+    <div class="p col between" style="grid-column:1/span 12;grid-row:1/span 1;flex-direction:row;align-items:center;padding:0 36px">
+      <h2 class="t" style="font-size:52px">實測：能讀到什麼</h2>
+      <span class="lbl">MCP 欄位檢查 / 2026-10-05</span>
+    </div>
+    <div class="p" style="grid-column:1/span 12;grid-row:2/span 7;padding:0">
+      <table class="grid">
+        <thead><tr><th style="width:17%">項目</th><th style="width:43%">實測結果</th><th style="width:12%">可用度</th><th>網站怎麼處理</th></tr></thead>
+        <tbody>
+          <tr><td>Coach 課表清單</td><td>只回當週；過去的課讀不到</td><td><span class="pill part">部分</span></td><td>上課當天先存快照</td></tr>
+          <tr><td>課表步驟</td><td>步驟、時長、目標、排課代碼都完整</td><td><span class="pill yes">完整</span></td><td>整理成可讀課表</td></tr>
+          <tr><td>跑完之後</td><td>立刻重排、換 UUID；completed 仍為 false</td><td><span class="pill no">不可靠</span></td><td>不用 completed 判斷完成</td></tr>
+          <tr><td>created_date</td><td>時間部分其實是重排時間</td><td><span class="pill part">部分</span></td><td>只當「重排時間」</td></tr>
+          <tr><td>配速目標</td><td>單位 m/s；low／high 與直覺相反</td><td><span class="pill part">部分</span></td><td>依速度排序後換算 /km</td></tr>
+          <tr><td>活動 FIT 檔</td><td>內嵌課表，每圈標記所屬步驟</td><td><span class="pill yes">完整</span></td><td>可逐步對照（限從課表啟動）</td></tr>
+          <tr><td>InBody H20N</td><td>只有摘要欄位有值；分節數值為 0</td><td><span class="pill part">部分</span></td><td>只用摘要欄位</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="pagenum invert">14 / 18</div>
+  <aside class="notes">課表步驟可以完整讀到；但 API 只回當週，過去的課表讀不到，所以流程必須在上課當天存快照。跑完後 Coach 會立刻重排、換掉 UUID，而且當天那堂的 completed 還是 false，所以不能用它判斷有沒有做。配速目標用公尺每秒，而且 low 和 high 跟直覺相反。InBody 家用機只有摘要欄位有值。這些都寫在網站的「欄位檢查」頁。（約 60 秒）</aside>
+</section>
+
+<!-- ============ 15 身體組成與每週摘要 ============ -->
+<section class="slide" data-title="身體組成與每週摘要">
+  <div class="frame">
+    <div class="shot" style="grid-column:1/span 8;grid-row:1/span 4">
+      <span class="lbl">InBody 趨勢 / 每點＝當天平均</span>
+      <div class="fill"><img src="images/shot-body-trend.png" alt="InBody 體重、體脂率、骨骼肌量趨勢"></div>
+    </div>
+    <div class="shot" style="grid-column:1/span 8;grid-row:5/span 4">
+      <span class="lbl">每週摘要 / 程式計算</span>
+      <div class="fill"><img src="images/shot-weekly.png" alt="每週訓練摘要"></div>
+    </div>
+    <div class="p ink col between" style="grid-column:9/span 4;grid-row:1/span 5;padding:36px 40px">
+      <span class="lbl">誤差範圍</span>
+      <div class="stat">±0.7</div>
+      <p class="body-sm dim">同一天連量，體脂率最多差 0.7 個百分點；小於這個幅度先當誤差</p>
+    </div>
+    <div class="p lemon col center" style="grid-column:9/span 4;grid-row:6/span 3;padding:32px 40px">
+      <p class="h">只當長期趨勢，<br>不拿來解釋<br>單次訓練表現</p>
+    </div>
+  </div>
+  <div class="pagenum">15 / 18</div>
+  <aside class="notes">P1 的兩個功能。上面是 InBody 頁的趨勢：體重、體脂率、骨骼肌量，每個點是當天量測的平均。我特別把限制寫在頁面上：同一天連量，體脂率最多就差 0.7 個百分點，所以小於這個幅度的變化先當誤差；而且身體組成只當長期趨勢的補充，不拿來解釋某一次訓練的表現。下面是每週摘要，由程式從活動清單加總。（約 40 秒）</aside>
+</section>
+
+<!-- ============ 16 測試、隱私、挑戰 ============ -->
+<section class="slide" data-title="測試、隱私與技術挑戰">
+  <div class="frame">
+    <div class="p lemon col between" style="grid-column:1/span 4;grid-row:1/span 8;padding:40px">
+      <span class="lbl">測試</span>
+      <div><div class="stat-lg">17</div><p class="h" style="margin-top:16px">項 unittest 通過</p></div>
+      <p class="body-sm">竄改任何一筆依據 → 建置失敗；空資料集也測過</p>
+    </div>
+    <div class="p col between" style="grid-column:5/span 4;grid-row:1/span 8;padding:40px">
+      <span class="lbl">隱私</span>
+      <ul class="list">
+        <li>Garmin、InBody 一律唯讀</li>
+        <li>真實健康資料與截圖不進 git</li>
+        <li>另有合成的示範資料，給沒帳號的人看</li>
+      </ul>
+      <div class="blockmark"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="p ink col between" style="grid-column:9/span 4;grid-row:1/span 8;padding:40px">
+      <span class="lbl">技術挑戰</span>
+      <ul class="list">
+        <li>MCP 回應過大 → 存檔後再解析</li>
+        <li>Coach 每天重排 → 快照＋sha256</li>
+        <li>FIT 有重複與未公開的欄位</li>
+      </ul>
+      <div class="blockmark" style="color:var(--lemon)"><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+  <div class="pagenum">16 / 18</div>
+  <aside class="notes">測試方面，我寫了 17 個 unittest，只用標準函式庫，重點是「竄改會不會被抓到」：改原始快照、改程式計算值、拿掉依據、圖表目標值和依據不符，都會讓建置失敗；也測了空資料。網站在桌面和 375 像素手機寬度下檢查過，沒有橫向捲動。隱私方面：Garmin 和 InBody 都只讀不寫；真實資料不進 git；另外做了一份合成的示範資料，給沒有帳號的人看，也當測試資料。技術挑戰主要是 MCP 回應太大、Coach 每天重排，以及 FIT 檔有重複和未公開的欄位。（約 60 秒）</aside>
+</section>
+
+<!-- ============ 17 現況與下一步 ============ -->
+<section class="slide" data-title="現況與下一步">
+  <div class="frame">
+    <div class="p ink col center" style="grid-column:1/span 12;grid-row:1/span 2;padding:28px 44px">
+      <h2 class="t">現況與<mark>下一步</mark></h2>
+    </div>
+    <div class="p lemon col" style="gap:44px;grid-column:1/span 5;grid-row:3/span 6;padding:36px 40px">
+      <span class="tag">已完成・真實資料</span>
+      <ul class="list" style="gap:26px;font-size:32px">
+        <li>首頁、活動頁逐步對照</li>
+        <li>AI 解說 2 份：10/4 Base、10/5 Sprint</li>
+        <li>課表頁、InBody 頁、資料來源頁</li>
+      </ul>
+    </div>
+    <div class="p col" style="gap:44px;grid-column:6/span 3;grid-row:3/span 6;padding:36px 40px">
+      <span class="tag">示範資料</span>
+      <ul class="list" style="gap:26px;font-size:32px">
+        <li>合成、去識別化</li>
+        <li>展示＋測試用</li>
+      </ul>
+    </div>
+    <div class="p col" style="gap:44px;grid-column:9/span 4;grid-row:3/span 6;padding:36px 40px">
+      <span class="tag">規劃中</span>
+      <ul class="list" style="gap:26px;font-size:32px">
+        <li>每天自動擷取課表快照</li>
+        <li>真正在跑前產生解說</li>
+        <li>RPE 與訓練筆記</li>
+        <li>部署（先決定哪些可公開）</li>
+      </ul>
+    </div>
+  </div>
+  <div class="pagenum">17 / 18</div>
+  <aside class="notes">最後整理現況。已完成的都是用真實資料驗證過的：首頁、活動頁的逐步對照、兩份 AI 解說——10/4 的 Base 和 10/5 的 Sprint——還有課表頁、InBody 頁和資料來源頁。示範資料是合成的，只用來展示與測試。還沒完成的是：每天自動擷取課表快照、真正在跑前產生解說（這次的 Sprint 解說是跑完才寫的）、RPE 與訓練筆記，以及部署，部署前要先決定哪些健康資料可以公開。（約 45 秒）</aside>
+</section>
+
+<!-- ============ 18 結語 ============ -->
+<section class="slide" data-title="謝謝">
+  <div class="frame">
+    <div class="p lemon col between" style="grid-column:1/span 8;grid-row:1/span 6;padding:44px">
+      <div class="cm"><i></i><i></i><i></i><i></i></div>
+      <span class="lbl">Coach Log / GAE265</span>
+      <h2 class="t-xl" style="font-size:220px">謝謝</h2>
+      <p class="disp" style="font-size:96px">Thanks / Q&amp;A</p>
+    </div>
+    <div class="p ink" style="grid-column:9/span 4;grid-row:1/span 8;padding:0;display:flex;align-items:center;justify-content:center">
+      <img src="images/shot-mobile.png" alt="Coach Log 手機版活動頁" style="width:84%;height:92%;object-fit:cover;object-position:top">
+    </div>
+    <div class="p ink col center" style="grid-column:1/span 8;grid-row:7/span 2;padding:0 44px">
+      <p class="h3" style="font-weight:700">AI 解讀的限制：Garmin 不公開排課理由，AI 只能推論並標明；身體組成不用來推定單次表現的原因。</p>
+    </div>
+  </div>
+  <div class="pagenum invert">18 / 18</div>
+  <aside class="notes">AI 解讀有它的限制：Garmin 不公開排課理由，AI 只能推論並標明；身體組成也不拿來推定單次表現的原因。謝謝大家，歡迎提問。（約 15 秒）</aside>
+</section>
+
+</main>
+</div>
+
+<div class="notes-panel" id="notesPanel"><b id="notesTitle"></b><div id="notesBody"></div></div>
+<div class="edit-hotzone" id="editHotzone"></div>
+<button class="edit-toggle" id="editToggle" title="編輯模式 (E)">EDIT</button>
+
+<script>
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   鍵盤、滾輪、滑動換頁；固定 1920×1080 舞台等比縮放；網址 #頁碼
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = [...document.querySelectorAll('.slide')];
+        this.stage = document.getElementById('deckStage');
+        this.progress = document.getElementById('progress');
+        this.notesPanel = document.getElementById('notesPanel');
+        this.current = 0;
+        this.wheelLock = false;
+        this.setupStageScale();
+        this.setupKeyboardNav();
+        this.setupWheelNav();
+        this.setupTouchNav();
+        const fromHash = parseInt(location.hash.slice(1), 10);
+        this.show(Number.isFinite(fromHash) ? fromHash - 1 : 0);
+    }
+
+    setupStageScale() {
+        const scale = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            const x = (innerWidth - 1920 * f) / 2;
+            const y = (innerHeight - 1080 * f) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${f})`;
+        };
+        scale();
+        addEventListener('resize', scale);
+    }
+
+    setupKeyboardNav() {
+        document.addEventListener('keydown', (e) => {
+            if (document.body.classList.contains('editing')) return;
+            const next = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'];
+            const prev = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'];
+            if (next.includes(e.key)) { e.preventDefault(); this.show(this.current + 1); }
+            else if (prev.includes(e.key)) { e.preventDefault(); this.show(this.current - 1); }
+            else if (e.key === 'Home') this.show(0);
+            else if (e.key === 'End') this.show(this.slides.length - 1);
+            else if (e.key === 'n' || e.key === 'N') this.notesPanel.classList.toggle('open');
+            else if (e.key === 'f' || e.key === 'F') {
+                document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+            }
+        });
+    }
+
+    setupWheelNav() {
+        addEventListener('wheel', (e) => {
+            if (this.notesPanel.contains(e.target) || this.wheelLock || Math.abs(e.deltaY) < 20) return;
+            this.wheelLock = true;
+            this.show(this.current + (e.deltaY > 0 ? 1 : -1));
+            setTimeout(() => { this.wheelLock = false; }, 650);
+        }, { passive: true });
+    }
+
+    setupTouchNav() {
+        let x0 = null;
+        addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+        addEventListener('touchend', (e) => {
+            if (x0 === null) return;
+            const dx = e.changedTouches[0].clientX - x0;
+            if (Math.abs(dx) > 50) this.show(this.current + (dx < 0 ? 1 : -1));
+            x0 = null;
+        });
+    }
+
+    show(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, k) => {
+            s.classList.toggle('active', k === this.current);
+            s.classList.toggle('visible', k === this.current);
+        });
+        this.progress.style.width = `${((this.current + 1) / this.slides.length) * 100}%`;
+        history.replaceState(null, '', `#${this.current + 1}`);
+        const s = this.slides[this.current];
+        document.getElementById('notesTitle').textContent = `${String(this.current + 1).padStart(2, '0')} / ${this.slides.length} · ${s.dataset.title || ''}`;
+        document.getElementById('notesBody').textContent = s.querySelector('aside.notes')?.textContent.trim() || '';
+    }
+}
+
+/* ===========================================
+   INLINE EDITING
+   左上角熱區或按 E 進入編輯；內容自動存到 localStorage；Ctrl/Cmd+S 下載 HTML
+   =========================================== */
+class InlineEditor {
+    constructor() {
+        this.key = 'coach-log-slides:edits:v1';
+        this.isActive = false;
+        this.targets = [...document.querySelectorAll('.slide h1, .slide h2, .slide h3, .slide p, .slide li, .slide .lbl, .slide .lbl-sm, .slide .stat, .slide .stat-sm, .slide .stat-lg, .slide td, .slide .tag')];
+        this.targets.forEach((el, i) => { el.dataset.edit = i; });
+        this.restore();
+        this.setupToggle();
+    }
+    restore() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(this.key) || '{}');
+            Object.entries(saved).forEach(([i, html]) => { if (this.targets[i]) this.targets[i].innerHTML = html; });
+        } catch (_) { /* storage unavailable: render the authored text */ }
+    }
+    save() {
+        try {
+            const data = {};
+            this.targets.forEach((el, i) => { data[i] = el.innerHTML; });
+            localStorage.setItem(this.key, JSON.stringify(data));
+        } catch (_) { /* ignore */ }
+    }
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        document.body.classList.toggle('editing', this.isActive);
+        this.targets.forEach((el) => { el.contentEditable = this.isActive ? 'true' : 'false'; });
+        const btn = document.getElementById('editToggle');
+        btn.classList.toggle('active', this.isActive);
+        btn.textContent = this.isActive ? 'DONE' : 'EDIT';
+        if (!this.isActive) { this.save(); document.activeElement?.blur(); }
+    }
+    download() {
+        this.save();
+        const clone = document.documentElement.cloneNode(true);
+        clone.querySelectorAll('[contenteditable]').forEach((el) => el.removeAttribute('contenteditable'));
+        clone.querySelector('body').classList.remove('editing');
+        const blob = new Blob(['<!DOCTYPE html>\n' + clone.outerHTML], { type: 'text/html' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'coach-log-slides.html';
+        a.click();
+        URL.revokeObjectURL(a.href);
+    }
+    setupToggle() {
+        const hotzone = document.getElementById('editHotzone');
+        const btn = document.getElementById('editToggle');
+        let hide = null;
+        const showBtn = () => { clearTimeout(hide); btn.classList.add('show'); };
+        const hideBtn = () => { hide = setTimeout(() => { if (!this.isActive) btn.classList.remove('show'); }, 400); };
+        hotzone.addEventListener('mouseenter', showBtn);
+        hotzone.addEventListener('mouseleave', hideBtn);
+        btn.addEventListener('mouseenter', showBtn);
+        btn.addEventListener('mouseleave', hideBtn);
+        hotzone.addEventListener('click', () => this.toggleEditMode());
+        btn.addEventListener('click', () => this.toggleEditMode());
+        document.addEventListener('keydown', (e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.download(); return; }
+            if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable) this.toggleEditMode();
+            else if (e.key === 'Escape' && this.isActive) this.toggleEditMode();
+        });
+        document.addEventListener('input', () => this.save());
+    }
+}
+
+new SlidePresentation();
+new InlineEditor();
+</script>
+</body>
+</html>
