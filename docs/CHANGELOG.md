@@ -1,5 +1,44 @@
 # 變更紀錄（CHANGELOG）
 
+## 2026-10-06 下午（branch `feat/integration-1008`，整合版）
+
+### 新增
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| 課表快照（每次擷取各自保存） | `build.py`（`workout_snapshots`、`snapshot_id`、`planned_seconds`、`step_signature`） | 本機 ID、Garmin UUID、擷取時間、來源 sha256、巢狀步驟；新擷取不覆蓋舊版本 | `test_uuid_change_pairs_with_pre_run_snapshot_and_keeps_both`、`test_repeats_stay_nested`、`test_nested_repeat_signature_and_total` |
+| 課表 ↔ 活動配對 | `build.py`（`pair_activities`） | confirmed／candidate／unmatched／upcoming ＋ 依據與問題；同日只算候選 | `Pairing` 類 9 項 |
+| 課前解說（綁課表快照） | `build.py`（`insight_meta`、`check_pre_run_timing`）、`site/js/views/plan.js`、`insight.js`（`snapshotInsightBlock`） | 沒有活動也能顯示；跑後寫的標「回溯解說」 | `PreRunInsight` 類 6 項；瀏覽器 |
+| 10/8 Tempo 課前解說（真實） | `data/real/insights/2026-10-08-tempo-pre.json`（gitignored） | 第一份真正在跑步前寫的解說 | build.py 33 筆依據通過 |
+| 10/6 快照 7 份（真實） | `data/real/raw/2026-10-06/`（gitignored） | 當週 Coach 課表與 5 堂課的明細、10/6 活動清單 | sha256 由 build.py 檢查 |
+| 情境報告：資料狀態＋7 條提醒 | `context_report.py`、`site/js/views/sources.js`、`home.js`（`alerts`） | 移植 training-advisor 的停用原因與規則來源管理設計；過期／缺欄位會停用相依規則 | `ContextReport` 類 7 項 |
+| 受限算式 | `safecalc.py` | 取代 `eval`；只允許四則、比較與 5 個函式 | `SafeCalc` 類 5 項 |
+| 新增快照工具 | `scripts/add_snapshot.py` | 算 sha256、寫 manifest；不覆蓋內容不同的舊紀錄 | `test_add_snapshot_refuses_to_overwrite_a_changed_capture` |
+| 示範情境 | `scripts/make_demo.py`、`data/demo/dataset.json` | 三次擷取、UUID 變更、同日兩筆、未知類型、缺距離、課前解說；固定 as_of 可重現 | 測試與瀏覽器 |
+| 測試 | `tests/test_integration.py`（32 項） | 驗收清單逐項對應 | 49 項全部通過 |
+| 文件 | `docs/DELIVERY.md` | 網站、示範、簡報與驗收清單、隱私檢查 | — |
+
+### 修改
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| site.json schema 2 → 3；輸出分開 | `build.py`、`site/js/app.js` | `site/data/real/site.json` 與 `site/data/demo/site.json` 不互相覆蓋；`?data=demo` 切換 | `test_real_and_demo_write_to_separate_files`；瀏覽器 |
+| 缺值語意 | `build.py`（`normalize_activities`、`weekly_summary`）、`format.js` | 缺距離／時間保留 null，不當 0；每週摘要記錄缺漏筆數；未知類型標「類型未知」 | `test_missing_distance_stays_null`、`test_unknown_type_is_other_not_run` |
+| 時區 | `build.py`（`parse_time`、`TAIPEI`）、`format.js`（`todayIso`） | 一律以 Asia/Taipei 解讀日期 | `test_schema_version_and_timezone` |
+| 可信度用語 | `app.js` 頁尾、`activity.js`、`common.js` | 「每一句都經過比對」→「核對引用的來源與綁定數值，不代表推論正確」；新增「規則判斷」「個人觀察」層 | 瀏覽器 |
+| 課表頁、首頁、活動頁、來源頁 | `site/js/views/*.js`、`styles.css` | 課表頁改以快照為中心（歷次版本、配對、課前解說）；「課表未知」不再被當成休息；來源頁改名「來源與限制」 | 瀏覽器（桌面＋375 px） |
+| 分頁鍵盤操作 | `insight.js`（`insightTabs`） | 方向鍵切換、roving tabindex | 瀏覽器 |
+| 10/4 解說加 `updated_at` | `data/real/insights/2026-10-04-base.json`（gitignored） | 10/5 23:48 修改時引用了 23:34 的快照；新檢查要求寫明 | build.py 通過 |
+| make_demo 原地更新 | `scripts/make_demo.py` | Documents 在 iCloud Drive，刪除後重建會產生「raw 2」衝突副本 | 重跑後沒有衝突資料夾 |
+| 舊測試 | `tests/test_build.py` | 解說數 1 → 2；課表改從 `workout_snapshots` 取；缺距離不計入加總 | 通過 |
+| .gitignore | `.gitignore` | `site/data/site.json` → `site/data/` | `git status` |
+
+### 移除／不移植
+
+- 移除：`build.py` 的 `eval()` 與 `CALC_FUNCS`；`normalize_plan` 不再把課表明細放進 `plan.days`（改放 `workout_snapshots`）；示範資料的 `get_garmin_coach_workouts.json` 由 `.w1/.w2/.w3.json` 三次擷取取代（合成資料）。
+- 刪除：iCloud 衝突產生的空資料夾 `data/demo/raw 2/`、`data/demo/insights 2/`（本次操作造成，`rmdir` 只能刪空資料夾）。沒有刪除任何個人原始資料、簡報、練習或快照。
+- 不移植（training-advisor）：熱天配速放寬、營養、傷病、負荷處方、個人生理預設、規則仲裁引擎、LLM 敘事、FastAPI 網站、slides、practice 練習。原件未修改。
+
 ## 2026-10-06（branch `feat/gae265-demo`）
 
 ### 專案搬移（10:30 後）

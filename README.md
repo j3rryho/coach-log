@@ -3,16 +3,18 @@
 GAE265 個人專題（2026-10-08 簡報）。把 Garmin Forerunner 955 Solar → Garmin Connect 的訓練紀錄、Garmin Coach 課表、AI 課表解說與訓後回顧，以及 InBody 身體組成放在同一個網站。
 
 - **網站**：`site/`，純 HTML／CSS／JavaScript（ES modules），沒有框架、沒有 npm 套件。
-- **建置**：`build.py`，只用 Python 標準函式庫。驗證所有資料後輸出 `site/data/site.json`。
+- **建置**：`build.py`，只用 Python 標準函式庫（3.9 相容）。驗證所有資料後輸出 `site/data/<real|demo>/site.json`（schema 3），兩個資料集分開存放。
 - **資料**：在本機用 Claude Code ＋ Garmin MCP（Taxuspt/garmin_mcp）＋ InBody MCP（rwestergren/inbody-api-mcp）擷取。網站不碰任何登入，也不呼叫 AI，只讀 `site.json`。
 
-網站上的資料分三層，畫面上都有標籤：
+產品流程：**課前理解 Coach 課表 → 課後對照實績 → 長期趨勢 → 來源與限制**。網站上的資料分五層，畫面上都有標籤：
 
 | 層 | 來源 | 例子 |
 |---|---|---|
 | Garmin／InBody 原始資料 | MCP 原始回應（快照） | Coach 課表步驟、每圈速度與心率 |
 | 程式計算 | `build.py` 由原始資料計算 | 逐步「課表 vs 實際」、配速、每週摘要、InBody 每日平均 |
-| AI 解讀 | Claude Code 撰寫的 JSON，每句附依據 | 課表解說、訓後回顧、欄位檢查 |
+| 規則判斷 | `context_report.py` 依資料狀態產生的附加提醒（不改課表） | 課表快照過期、UUID 改過、熱天提醒停用 |
+| AI 推論 | Claude Code 預先撰寫的 JSON，每句附依據；build.py 核對來源與綁定數值，不證明推論正確 | 課前解說、訓後回顧、欄位檢查 |
+| 個人觀察 | 使用者自己記錄 | Garmin 上自填的 RPE |
 
 ## 環境需求
 
@@ -25,10 +27,10 @@ GAE265 個人專題（2026-10-08 簡報）。把 Garmin Forerunner 955 Solar →
 
 ```bash
 python3 build.py --dataset demo
-python3 -m http.server 8123 --directory site
+node serve.mjs 8123        # 或 python3 -m http.server 8123 --directory site
 ```
 
-開 http://localhost:8123 。網站右上角會標「示範資料」，首頁有橫幅。示範資料是 `scripts/make_demo.py` 產生的合成資料（已在 repo 內；要重產生就執行它）。
+開 http://localhost:8123/?data=demo 。網站右上角會標「示範資料」，首頁有橫幅。示範資料是 `scripts/make_demo.py` 產生的合成資料（已在 repo 內；要重產生就執行它）。
 
 ## 真實資料（只在這台電腦）
 
@@ -43,11 +45,11 @@ node serve.mjs 8123       # 或 python3 -m http.server 8123 --directory site
 
 ### 新增一堂課（正式流程）
 
-1. **上課當天早上**：在 Claude Code 擷取 `get_garmin_coach_workouts` 與當天課表的 `get_workout_by_id`。Coach 的 API 只回當週，跑完還會重排並換 UUID，所以課前快照要當天存。
-2. （可選）寫課表解說到 `data/real/insights/<日期>-<課表>.json`。
+1. **上課當天、跑步前**：在 Claude Code 擷取 `get_garmin_coach_workouts` 與當天課表的 `get_workout_by_id`。Coach 的 API 只回當週，每天凌晨與跑完都會重排並換 UUID，所以課前快照要當天存。
+2. 寫課前解說到 `data/real/insights/<日期>-<課表>-pre.json`：`subject` 綁課表快照 ID（`ws-<日期>-<擷取時間>-<UUID 前 8 碼>`，見網站課表頁）、`kind: pre_run`，必須在跑步開始前寫完（build.py 會檢查）。
 3. **跑完**：擷取 `get_activities_by_date`、`get_activity`、`get_activity_fit_messages`（message_types 至少含 `workout`、`workout_step`、`lap`）、`get_activity_weather`、`get_activity_hr_in_timezones`。
-4. 把檔案放進 `data/real/raw/<擷取日>/`，在同一資料夾的 `manifest.json` 記下 mcp_server、tool、args、fetched_at、capture（`mcp_result_file` 或 `transcribed`）、sha256。
-5. 補上訓後回顧，執行 `python3 build.py`。任何一筆對不上就會停止並指出哪一筆。
+4. 把檔案放進 `data/real/raw/<擷取日>/`，用 `python3 scripts/add_snapshot.py <檔案> --tool … --args '…' --fetched-at …` 登錄到 manifest（mcp_server、tool、args、fetched_at、capture、sha256）。
+5. 補上訓後回顧（綁活動），執行 `python3 build.py`。任何一筆對不上就會停止並指出哪一筆；配對狀態（confirmed／candidate／unmatched）由程式判斷。
 
 ## AI 解說的依據規則
 
@@ -57,7 +59,7 @@ node serve.mjs 8123       # 或 python3 -m http.server 8123 --directory site
 |---|---|---|
 | `garmin`／`inbody` | `snapshot`、`path`、`value` | 快照 sha256 與 manifest 相同；`path` 取到的值等於 `value` |
 | `computed` | `activity_id`、`path`、`value` | build.py 自己對該活動的分析中，`path` 的值等於 `value` |
-| `derived` | `from`、`calc`、`value` | 用引用的值重算 `calc`（預設容差 0.01） |
+| `derived` | `from`、`calc`、`value` | 用引用的值重算 `calc`（預設容差 0.01）。`calc` 只能用數字、引用的 id、`+ - * /`、一個比較與 `round/min/max/abs/sum`（`safecalc.py`；不執行任意程式碼） |
 | `context` | `source` | 非 Garmin 的事實（實驗室結果、個人規則、一般知識）必須寫出處 |
 
 另外，物件的 `bind`（例如圖上的目標心率、參考線）必須等於它指定的 evidence 值。
@@ -71,11 +73,11 @@ node serve.mjs 8123       # 或 python3 -m http.server 8123 --directory site
 python3 -m unittest discover -s tests
 ```
 
-17 項測試：示範資料建置、逐步對照計算、每週加總、配速排序、竄改偵測（原始值、計算值、重算值、缺依據、未知依據、bind 不符、context 缺來源、快照被改）、空資料集、CLI；有 `data/real/` 時另外驗證真實資料。
+49 項測試（`tests/test_build.py` 17 項、`tests/test_integration.py` 32 項）：建置、逐步對照、竄改偵測、課表快照與 UUID 變更、配對狀態、課前解說的時間檢查、缺值與未知類型、情境提醒的停用與不修改原始資料、受限算式；有 `data/real/` 時另外驗證真實資料。驗收對照見 `docs/DELIVERY.md`。
 
 ## 展示
 
-頁面：首頁（今天課表、目標賽倒數、本週課表、每週摘要、訓練日誌）→ 活動頁（課表 vs 實際、每圈心率、AI 解說）→ 課表頁 → 身體組成 → 資料來源。展示順序見 `presentation/speaker-notes.md`。
+頁面：首頁（今天課表、情境提醒、本週課表、每週摘要、訓練日誌）→ 課表頁（步驟、課前解說、配對、歷次快照）→ 活動頁（配對、課表 vs 實際、每圈心率、AI 回顧）→ 身體組成 → 來源與限制。展示順序見 `docs/DELIVERY.md` 與 `presentation/speaker-notes.md`。
 
 簡報：
 
@@ -94,20 +96,23 @@ node serve.mjs 8124 presentation   # 開 http://localhost:8124 ；← → 換頁
 ## 專案結構
 
 ```
-build.py                 驗證＋計算，輸出 site/data/site.json
+build.py                 驗證＋計算，輸出 site/data/<dataset>/site.json
+context_report.py        資料狀態與情境提醒（規則 ID／版本／來源）
+safecalc.py              derived 算式的白名單解析
 serve.mjs                本機預覽伺服器（Node，無套件）
 site/                    網站（index.html、styles.css、js/）
 data/demo/               合成示範資料（在 git 內）
 data/real/               真實資料（gitignored）：raw/<擷取日>/、insights/
-scripts/make_demo.py     產生示範資料
-tests/test_build.py      unittest
+scripts/make_demo.py     產生示範資料（data/demo/dataset.json 固定 as_of）
+scripts/add_snapshot.py  登錄新快照到 manifest
+tests/                   unittest（test_build.py、test_integration.py）
 presentation/            簡報產生腳本、講稿（pptx 與截圖 gitignored）
-docs/                    PLAN、CHANGELOG、HANDOFF、RESUME_PROMPT
+docs/                    PLAN、CHANGELOG、HANDOFF、RESUME_PROMPT、DELIVERY
 ```
 
 ## 隱私
 
 - Garmin 與 InBody 一律唯讀；只擷取需要的範圍（InBody 80 筆只取最近 12 筆，不讀含姓名與 email 的個人檔案）。
-- 不進 git：`data/real/`、`site/data/site.json`、`presentation/images/`、`presentation/*.pptx`。
+- 不進 git：`data/real/`、`site/data/`、`presentation/images/`、`presentation/*.pptx`。gitignore 不等於去識別化，截圖與講稿另做隱私檢查（`docs/DELIVERY.md` §4）。
 - `presentation/build_deck.js` 與 `speaker-notes.md` 含少量個人訓練數字（配速、心率、實驗室 VT2），repo 若要公開請先檢查。
 - 網站未部署。部署前要先決定哪些健康資料可以公開（可以只部署示範資料）。
