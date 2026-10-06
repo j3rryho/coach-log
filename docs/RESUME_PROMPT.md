@@ -28,7 +28,6 @@ python3 build.py                    # 只有在有 data/real/ 的電腦能跑
 - 三層分開：原始快照（`data/<dataset>/raw/` ＋ manifest sha256）、程式計算（`build.py`）、AI 解讀（`data/<dataset>/insights/*.json`）。數字由程式計算；AI 解說每句都要引用依據，並通過 `python3 build.py`。
 - AI 可以說明可能的訓練目的，不能宣稱知道 Garmin 的內部理由；不以 InBody 推定單次表現的原因。
 - 不提交 `data/real/`、`site/data/site.json`、`presentation/images/`、`presentation/*.pptx`。不推送、不部署、不新增付費服務；遇到要公開或不可逆的事，先停下來問使用者。
-- 不要動 `~/Documents/Vibe-Coding/running_page`（舊版 MVP）。
 
 **從哪裡繼續：** 照 `docs/HANDOFF.md` 的「下一位 AI 最適合先做的 3 件事」。如果你沒有 Garmin／InBody MCP（例如在 Raycast AI 或 Codex），就只能做不需要新資料的工作：改網站、改測試、改簡報產生腳本（`presentation/build_deck.js`），並用 `--dataset demo` 驗證；需要真實資料的步驟留給有 MCP 的 Claude Code。
 
