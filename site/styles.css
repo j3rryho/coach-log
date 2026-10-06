@@ -348,6 +348,58 @@ a:focus-visible,
   margin-left: 4px;
 }
 
+.splits {
+  margin-top: 10px;
+  font-size: 14px;
+}
+
+.splits summary {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.splits summary::-webkit-details-marker {
+  display: none;
+}
+
+.splits summary::before {
+  content: "▸";
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+
+.splits[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.splits summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.splits .table-wrap {
+  margin-top: 6px;
+}
+
+.splits caption {
+  caption-side: top;
+  text-align: left;
+  padding: 8px 12px 0;
+  margin: 0;
+}
+
+.splits tbody th {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
 .kv {
   display: flex;
   flex-wrap: wrap;

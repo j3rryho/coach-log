@@ -132,6 +132,7 @@ function raceCard(ctx, today) {
       main.goal_time_s && h('span', {}, '目標 ', h('b', {}, clock(main.goal_time_s))),
       goalPace && h('span', {}, h('b', {}, pace(goalPace)), ' /km')
     ),
+    evenSplits(main),
     before.length > 0 &&
       h(
         'p',
@@ -140,6 +141,40 @@ function raceCard(ctx, today) {
         before.map((r, i) => [i ? '、' : '', `${dayLabel(r.date)} ${r.title}`])
       ),
     sourceNote(ctx, main.src)
+  );
+}
+
+/** build.py's even-pace table; old site.json files and races without a valid goal simply have none. */
+function evenSplits(race) {
+  const points = race.even_splits?.points;
+  if (!points?.length) return null;
+  return h(
+    'details',
+    { class: 'splits' },
+    h('summary', {}, '等速通過時間 ', layer('calc')),
+    h(
+      'div',
+      { class: 'table-wrap' },
+      h(
+        'table',
+        {},
+        h('caption', { class: 'note' }, '從起跑開始的經過時間，不是時鐘時刻'),
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, '檢查點'), h('th', { scope: 'col' }, '經過時間'))),
+        h(
+          'tbody',
+          {},
+          points.map((p) =>
+            h(
+              'tr',
+              {},
+              h('th', { scope: 'row' }, p.finish ? `終點 ${km(p.distance_m, 2)} km` : `${km(p.distance_m, 0)} km`),
+              h('td', { class: 'num' }, clock(p.elapsed_s))
+            )
+          )
+        )
+      )
+    ),
+    h('p', { class: 'note' }, '依目標時間等速換算，僅供配速參考；不是 Garmin Coach 建議或完賽預測。')
   );
 }
 

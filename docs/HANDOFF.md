@@ -1,6 +1,6 @@
 # 交接（HANDOFF）
 
-最後更新：2026-10-06 13:20（+08:00）· 整合版 P0 完成：建置層、網站、簡報
+最後更新：2026-10-06 16:30（+08:00）· 加入目標賽事等速通過時間；下一輪 backlog 見 `docs/PLAN.md` §8
 
 - **專案位置**：`~/Documents/Vibe-Coding/coach-log`（macOS，使用者 se-iauho）。`~/Downloads/coach-log` 已不存在；舊文件若寫 Downloads 路徑，以這裡為準。
 - **Documents 是 iCloud Drive**：刪除後立刻重建資料夾會產生「raw 2」這類衝突副本。`scripts/make_demo.py` 已改成原地更新；不要用 `rm -rf` 再重建資料夾。
@@ -28,6 +28,7 @@
 | 簡報更新（pptx 12 頁＋講稿＋PDF） | 完成 | 舊版在 `presentation/archive/`；PowerPoint 匯出 PDF 逐頁檢查；pptx `validate.py` 未執行（無 lxml） |
 | 趨勢頁＋全部歷史活動＋HRV | 完成（10/6 晚上） | 1,481 筆活動（2024-11-13 起）、HRV 90 天；HRV 只並排呈現，不算相關 |
 | 身體組成頁圖形化（InBody 標準範圍、組成、誤差帶、時段） | 完成（10/6 深夜） | 標準範圍來自 get_scan，非醫療判斷 |
+| 目標賽事等速通過時間（首頁賽事卡，可展開） | 完成（10/6 16:30） | `races[].even_splits` 選用欄位，schema 仍是 3；簡報沒有更動 |
 | P1：行程衝突、本機 RPE／筆記、完整歷史快照檢視 | 未開始 | 歷史快照：課表頁已能看每一版 |
 | 部署 | 受阻（需使用者決定） | 涉及對外公開與健康資料；不可自行部署 |
 
@@ -35,7 +36,7 @@
 
 ```bash
 cd ~/Documents/Vibe-Coding/coach-log
-python3 -m unittest discover -s tests    # 58 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
+python3 -m unittest discover -s tests    # 67 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
 python3 build.py --dataset demo          # → site/data/demo/site.json（任何電腦都能跑）
 python3 build.py                         # → site/data/real/site.json（需要本機 data/real/）
 node serve.mjs 8123                      # http://localhost:8123 （真實）、http://localhost:8123/?data=demo （示範）
@@ -46,11 +47,14 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 - 系統的 `python3` 現在是 pyenv 3.14.6；`/usr/bin/python3` 是 3.9.6。程式維持 3.9 相容。
 - `site/data/site.json`（schema 2 時代的輸出）可能還留著，網站已不讀它。
 
-## 最近測試結果（2026-10-06 13:15）
+## 最近測試結果（2026-10-06 16:30）
 
-- `python3 -m unittest discover -s tests`：49 項通過（3.14.6 與 /usr/bin/python3 3.9.6）。
-- `python3 build.py`：真實 37 筆活動、39 份快照、3 份解說（10/4 回溯＋回顧、10/5 回溯＋回顧、10/8 課前），4 條提醒觸發。
-- `python3 build.py --dataset demo`：12 筆活動、20 份快照、2 份解說，3 條提醒觸發。
+- `python3 -m unittest discover -s tests`：67 項通過（3.14 與 /usr/bin/python3 3.9.6）；測試只寫暫存資料夾，`data/demo` 存在時不會重產。
+- `python3 build.py`：真實 1,481 筆活動、51 份快照、3 份解說，4 條提醒觸發；主要賽事台北馬半馬等速通過時間終點 1:32:30。
+- `python3 build.py --dataset demo`：12 筆活動、22 份快照、2 份解說，3 條提醒觸發。
+- 瀏覽器（10/6 16:30，只檢查首頁賽事卡）：示範與真實、桌面與 375 px 無橫向溢出、深色模式、無 console 錯誤。
+
+以下為 10/6 13:15 的紀錄：
 - 簡報：17 張截圖（headless Chrome）、`node build_deck.js` 12 頁、PowerPoint 匯出 PDF，Swift／PDFKit 轉圖逐頁看過。
 - 瀏覽器（App 內建預覽，375 px 與桌面）：真實 11 個路由、示範 9 個路由沒有橫向溢出、沒有 console 錯誤；`data/real/site.json` 暫時移開時顯示「沒有真實資料」與「改看示範資料」；分頁方向鍵可切換。
 
@@ -86,4 +90,4 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 
 1. **10/8 早上（展示前）重新擷取當週 Coach 課表**（`get_garmin_coach_workouts` ＋ 新 UUID 的 `get_workout_by_id`），用 `scripts/add_snapshot.py` 登錄，`python3 build.py`；若 10/8 Tempo 的 UUID 變了，可補一份綁定新快照的課前解說（必須在跑步前寫）。
 2. **10/8 跑完 Tempo 後**：擷取活動與 FIT，確認配對變成 confirmed，再寫訓後回顧（綁定活動）。
-3. P1：本機 RPE／筆記（存成 `data/<dataset>/notes/`，標「個人觀察」層，不改 Garmin 資料）。
+3. 下一輪功能依 `docs/PLAN.md` §8 順序：B1 週回顧（不產生課表完成率）→ B2 本機 RPE／筆記 → B3 目標進度與個人最佳。

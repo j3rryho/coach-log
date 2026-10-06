@@ -55,6 +55,19 @@ class TempDemo:
         manifest_file.write_text(json.dumps(manifest))
         (manifest_file.parent / name).unlink()
 
+    def rewrite_snapshot(self, name, edit):
+        """Edit a raw file and re-register its sha256, as add_snapshot.py would for a new capture."""
+        manifest_file = next((self.dir / "raw").glob("*/manifest.json"))
+        path = manifest_file.parent / name
+        doc = json.loads(path.read_text())
+        edit(doc)
+        path.write_text(json.dumps(doc, ensure_ascii=False))
+        manifest = json.loads(manifest_file.read_text())
+        for f in manifest["files"]:
+            if f["file"] == name:
+                f["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest_file.write_text(json.dumps(manifest))
+
     def write_insight(self, name, item):
         (self.dir / "insights" / name).write_text(json.dumps(item, ensure_ascii=False))
 
@@ -421,6 +434,77 @@ class BodyComposition(unittest.TestCase):
             self.assertLessEqual(d["percent_body_fat_min"], d["percent_body_fat"])
             self.assertGreaterEqual(d["percent_body_fat_max"], d["percent_body_fat"])
             self.assertEqual(len(d["times"]), d["scans"])
+
+
+class EvenSplits(unittest.TestCase):
+    """Synthetic distances and goals only; no real health data is needed."""
+
+    def times(self, splits):
+        return [p["elapsed_s"] for p in splits["points"]]
+
+    def assert_well_formed(self, splits, goal):
+        times = self.times(splits)
+        self.assertTrue(all(b > a for a, b in zip(times, times[1:])), times)
+        self.assertTrue(splits["points"][-1]["finish"])
+        self.assertEqual(splits["points"][-1]["elapsed_s"], goal)
+        self.assertFalse(any(p["finish"] for p in splits["points"][:-1]))
+
+    def test_half_marathon_checkpoints_every_5_km(self):
+        s = build.even_splits(21097.5, 5700.0)
+        self.assertEqual([p["distance_m"] for p in s["points"]], [5000, 10000, 15000, 20000, 21097.5])
+        self.assertEqual(self.times(s), [1351, 2702, 4053, 5403, 5700])  # 5700 * 5000 / 21097.5 = 1350.87 → 1351
+        self.assertEqual(s["basis"], "goal_time_even_pace")
+        self.assert_well_formed(s, 5700)
+
+    def test_race_shorter_than_5_km_has_only_the_finish(self):
+        s = build.even_splits(3000, 750)
+        self.assertEqual(s["points"], [{"distance_m": 3000, "elapsed_s": 750, "finish": True}])
+
+    def test_distance_not_a_multiple_of_5_km(self):
+        s = build.even_splits(10080, 2580)
+        self.assertEqual([p["distance_m"] for p in s["points"]], [5000, 10000, 10080])
+        self.assertEqual(self.times(s), [1280, 2560, 2580])
+        self.assert_well_formed(s, 2580)
+
+    def test_exact_5_km_multiple_does_not_repeat_the_finish(self):
+        s = build.even_splits(10000, 2700)
+        self.assertEqual([p["distance_m"] for p in s["points"]], [5000, 10000])
+
+    def test_rounds_half_up_and_keeps_a_fractional_goal(self):
+        s = build.even_splits(10000, 3001)  # 5 km mark is exactly 1500.5 s
+        self.assertEqual(self.times(s), [1501, 3001])
+        s = build.even_splits(21098, 5550.4)
+        self.assert_well_formed(s, 5550.4)
+
+    def test_mark_next_to_the_line_is_dropped_not_duplicated(self):
+        s = build.even_splits(20000.5, 6000)
+        self.assertEqual([p["distance_m"] for p in s["points"]], [5000, 10000, 15000, 20000.5])
+
+    def test_missing_or_invalid_goal_gives_no_table(self):
+        for distance, goal in [(None, 5700), (21097, None), (21097, 0), (21097, -1), (0, 5700),
+                               (21097, "1:35:00"), (21097, True), (21097, float("nan")), (float("inf"), 5700),
+                               (21097, 3), (10 ** 9, 5700)]:
+            self.assertIsNone(build.even_splits(distance, goal), (distance, goal))
+
+    def test_every_race_in_the_build_carries_consistent_splits(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        self.assertTrue(site["races"])
+        for race in site["races"]:
+            self.assertIn("even_splits", race)
+            if race["even_splits"]:
+                self.assert_well_formed(race["even_splits"], race["goal_time_s"])
+                self.assertEqual(race["even_splits"]["points"][-1]["distance_m"], race["distance_m"])
+
+    def test_race_without_goal_keeps_its_card_data(self):
+        def drop_goals(doc):
+            for e in doc["events"]:
+                e.pop("goal_time_seconds", None)
+
+        with TempDemo() as d:
+            d.rewrite_snapshot("get_calendar_events.json", drop_goals)
+            races = d.build()["races"]
+        self.assertTrue(races)
+        self.assertTrue(all(r["even_splits"] is None and r["title"] for r in races))
 
 
 class Outputs(unittest.TestCase):

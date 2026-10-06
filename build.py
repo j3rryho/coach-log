@@ -24,8 +24,10 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import math
 import re
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import context_report
@@ -574,11 +576,48 @@ def normalize_races(snaps: Snapshots) -> list:
             "start_time_local": e.get("start_time_local"),
             "primary": bool(e.get("primary_event")),
             "registered": bool(e.get("subscribed")),
+            "even_splits": even_splits(e.get("distance_meters"), e.get("goal_time_seconds")),
             "src": ref,
         }
         for e in snaps.doc(ref)["events"]
         if e.get("is_race")
     ]
+
+
+SPLIT_EVERY_M = 5000
+MAX_RACE_M = 400_000  # past this the "distance" is a data error, not a road race
+
+
+def _positive_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if value > 0 and value != float("inf") else None  # NaN fails value > 0
+
+
+def even_splits(distance_m, goal_time_s, every_m=SPLIT_EVERY_M):
+    """Elapsed time from the start at every 5 km and at the finish, if the goal were run at one even pace.
+
+    A pacing reference derived only from the race's own goal time and distance -- not a Garmin Coach
+    recommendation and not a prediction. Returns None when either value is missing or invalid, so the
+    page shows the race card without the table. Checkpoints round half up to whole seconds; the finish
+    is the goal time itself, never a rounded product.
+    """
+    distance, goal = _positive_number(distance_m), _positive_number(goal_time_s)
+    if distance is None or goal is None or distance > MAX_RACE_M:
+        return None
+    points, d = [], every_m
+    while d < distance:
+        exact = Fraction(goal) * d / Fraction(distance)  # exact rational, so x.5 always rounds up
+        points.append({"distance_m": d, "elapsed_s": math.floor(exact + Fraction(1, 2)), "finish": False})
+        d += every_m
+    finish = int(goal) if float(goal).is_integer() else goal
+    shown_finish = math.floor(Fraction(goal) + Fraction(1, 2))  # what the page displays for the finish
+    points = [p for p in points if p["elapsed_s"] < shown_finish]  # a mark a few metres from the line would repeat the finish time
+    points.append({"distance_m": distance, "elapsed_s": finish, "finish": True})
+    times = [p["elapsed_s"] for p in points]
+    if any(b <= a for a, b in zip(times, times[1:])):
+        return None  # a goal too short to give each checkpoint its own second is not a usable goal
+    return {"basis": "goal_time_even_pace", "pace_s_per_km": round(goal / (distance / 1000), 1), "points": points}
 
 
 def weekly_summary(activities: list, limit=WEEKS_IN_SUMMARY) -> list:

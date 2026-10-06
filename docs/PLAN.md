@@ -106,3 +106,33 @@
 | P1 | 行程衝突與可用時段 | 未開始（需要行事曆資料；training-advisor 的 calendar 規則未移植） |
 | P1 | 本機 RPE／筆記與匯出 | 未開始 |
 | P1 | 更完整的歷史快照檢視 | 部分（課表頁可看每一版；沒有跨日比較） |
+| P1 | 目標賽事等速通過時間 | 完成（10/6 16:30；`races[].even_splits`，67 項測試） |
+
+## 8. 下一輪 backlog（依序執行；本輪只規劃）
+
+參考網站（2026-10-06 以 Firecrawl 讀取的頁面摘要；沒有互動操作，下列僅限摘要中出現的內容）：
+- PACE LAB（marathon-training-planner）：依剩餘週數產生日期化課表、當天天氣、跑前狀態自評（check-in）、教練備註。→ 借鏡「跑前自評」的輸入形式；**不做**課表生成。
+- Hansons Plan Generator：選距離與目標時間產生 18 週計畫、各類課的建議配速、下載 FIT／Connect JSON。→ 借鏡「由目標時間推配速」的呈現；**不做**計畫生成與 FIT 匯出。
+- Running Page（run.yihong0618.me）：年／月／週跑量目標與進度、與去年比較、連續天數、熱圖、個人最佳。→ 熱圖與年比較本專案已有；借鏡「目標進度」與「個人最佳」，見 B3。
+
+不做：GPS 地圖、訓練計畫生成、FIT 匯出或寫入手錶、新後端、付費 AI 呼叫、公開部署。InBody 只作長期背景。
+
+**B1 週回顧**（結合 `weekly_summary`、`workout_snapshots`、`pairings`）
+- 每週一張卡：實際跑量／次數（既有週摘要）、那週每天的課表快照（有就列名稱與預估時間）、每天的配對狀態 confirmed／candidate／unmatched／upcoming，以及「沒有快照」。
+- 驗收：
+  - 沒有快照的日子顯示「課表未知」，不算休息、不算未完成（測試：刪掉某天快照，該日狀態為 unknown，週統計不把它算進任何分母）。
+  - 不輸出「課表完成率」或任何以 confirmed 數除以課表天數的比例（測試：site.json 沒有這類欄位）。
+  - candidate 與 confirmed 分開計數；同日多筆只有一筆能 confirmed（沿用既有規則）。
+  - 375 px 無橫向溢出；示範資料至少涵蓋一週有缺快照、有 UUID 變更。
+
+**B2 本機個人 RPE、疲勞感與筆記**
+- 存放：`data/<dataset>/notes/<日期>-<活動或快照 ID>.json`（gitignored 的 real；demo 用合成內容），欄位 `rpe`（1–10）、`fatigue`（1–5）、`text`、`written_at`、`subject`；由命令列腳本（例如 `scripts/add_note.py`）寫入，網站維持唯讀靜態頁。
+- 網站以「個人觀察」層標示，和 Garmin 原始值（例如 Garmin 的 perceived effort）並列時分開兩欄、分開來源標示；不寫回 Garmin。
+- 備份／匯出：筆記本身就是 JSON 檔；另提供 `scripts/export_notes.py` 匯出單一 CSV／JSON（不含其他健康資料）。
+- 驗收：缺筆記不顯示預設值；超出範圍的 RPE 被 build.py 拒絕；筆記不影響配對、情境提醒與 AI 解說的依據驗證（除非解說明確以 `personal` 來源引用）；匯出檔可重新讀回、內容一致。
+
+**B3 跑量目標進度與個人最佳**
+- 只有使用者在設定檔（例如 `data/<dataset>/goals.json`）明確寫下年／月／週目標後才顯示進度；沒有設定就不顯示，不從過去跑量自動推目標。
+- 個人最佳：只列有可核對來源的成績（Garmin `get_personal_record` 快照或行事曆比賽＋對應活動 ID），每筆附來源與日期；手動輸入的成績標「個人記錄」並與 Garmin 分開。
+- 驗收：沒有 goals.json 時不出現進度區塊；目標期間內缺擷取的日子照趨勢頁規則標示覆蓋率，不當 0；每筆個人最佳都能連到來源快照或活動。
+

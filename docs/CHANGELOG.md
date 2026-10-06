@@ -1,5 +1,26 @@
 # 變更紀錄（CHANGELOG）
 
+## 2026-10-06 16:30（branch `feat/integration-1008`，目標賽事等速通過時間）
+
+### 新增
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| `races[].even_splits`（選用欄位；schema 仍是 3）：每 5 km 檢查點與終點從起跑起算的經過秒數、`basis: goal_time_even_pace`、`pace_s_per_km` | `build.py`（`even_splits`） | 只用行事曆賽事自己的 `distance_meters`／`goal_time_seconds`；以分數精確計算、檢查點四捨五入（.5 進位）、終點等於原目標時間；距離或目標缺少、無效、不合理時為 null | `tests/test_integration.py` `EvenSplits` 9 項 |
+| 首頁賽事卡可展開的「等速通過時間」表（預設收合，標「程式計算」） | `site/js/views/home.js`、`site/styles.css` | 寫明「依目標時間等速換算，僅供配速參考；不是 Garmin Coach 建議或完賽預測」與「經過時間，不是時鐘時刻」；沒有 `even_splits` 的舊 site.json 或賽事照常顯示原卡片 | App 內建瀏覽器：示範與真實資料、桌面與 375 px 無橫向溢出、深色模式、summary 可用鍵盤聚焦、無 console 錯誤 |
+| 後續 backlog（週回顧、本機 RPE／筆記、跑量目標與個人最佳）與驗收條件 | `docs/PLAN.md` §8 | 本輪只規劃、不實作 | — |
+
+### 修改
+
+| 項目 | 檔案 | 理由／影響 |
+|---|---|---|
+| 測試輔助 `TempDemo.rewrite_snapshot`（改原始檔並重算 sha256） | `tests/test_integration.py` | 在暫存複本測「沒有目標時間」；不碰 `data/` |
+
+### 不做
+
+簡報（兩份都不受影響：PPTX 只用 `.today` 截圖；HTML 版用已存的靜態圖片，沒有重新擷取）。
+
+
 ## 2026-10-06 深夜（branch `feat/integration-1008`，簡報加入趨勢頁）
 
 ### 修改

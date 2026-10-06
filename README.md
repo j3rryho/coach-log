@@ -73,7 +73,7 @@ node serve.mjs 8123       # 或 python3 -m http.server 8123 --directory site
 python3 -m unittest discover -s tests
 ```
 
-58 項測試（`tests/test_build.py` 17 項、`tests/test_integration.py` 41 項）：建置、逐步對照、竄改偵測、課表快照與 UUID 變更、配對狀態、課前解說的時間檢查、缺值與未知類型、情境提醒的停用與不修改原始資料、受限算式；有 `data/real/` 時另外驗證真實資料。驗收對照見 `docs/DELIVERY.md`。
+67 項測試（`tests/test_build.py` 17 項、`tests/test_integration.py` 50 項）：建置、目標賽事等速通過時間、逐步對照、竄改偵測、課表快照與 UUID 變更、配對狀態、課前解說的時間檢查、缺值與未知類型、情境提醒的停用與不修改原始資料、受限算式；有 `data/real/` 時另外驗證真實資料。驗收對照見 `docs/DELIVERY.md`。
 
 ## 展示
 
