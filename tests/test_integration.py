@@ -316,6 +316,48 @@ class ContextReport(unittest.TestCase):
             self.assertTrue(all(r["status"] == "disabled" for r in site["context"]["rules"]))
 
 
+class Trends(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.site = build.build(DEMO, "demo", log=QUIET)
+        cls.t = cls.site["trends"]
+        cls.days = {r["date"]: r for r in cls.t["calendar"]}
+
+    def test_calendar_spans_the_captured_lists(self):
+        self.assertEqual((self.t["first"], self.t["last"]), ("2026-09-21", "2026-10-07"))
+        self.assertEqual(len(self.t["calendar"]), 17)
+
+    def test_day_totals_add_up_and_missing_duration_is_counted(self):
+        day = self.days["2026-10-04"]  # Base 42 min + evening jog 14 min
+        self.assertEqual(day["count"], 2)
+        self.assertEqual(day["run_s"], (42 + 14) * 60)
+        week_runs = sum(r["run_s"] for r in self.t["calendar"])
+        self.assertAlmostEqual(week_runs, sum(a["duration_s"] or 0 for a in self.site["activities"] if a["kind"] == "run"))
+
+    def test_empty_covered_day_is_not_the_same_as_uncaptured(self):
+        with TempDemo() as demo:
+            manifest_file = next((demo.dir / "raw").glob("*/manifest.json"))
+            manifest = json.loads(manifest_file.read_text())
+            for f in manifest["files"]:
+                if f["tool"] == "get_activities_by_date" and f["args"].get("activity_type") == "fitness_equipment":
+                    f["args"]["start_date"] = "2026-10-01"  # strength list now misses 9/21–9/30
+            manifest_file.write_text(json.dumps(manifest))
+            t = demo.build()["trends"]
+            days = {r["date"]: r for r in t["calendar"]}
+            self.assertFalse(days["2026-09-23"]["main_covered"])  # only the run list covers it: unknown
+            self.assertTrue(days["2026-10-05"]["main_covered"])
+            self.assertEqual(days["2026-10-05"]["count"], 0)       # covered and empty: "no recorded activity"
+            self.assertLess(t["covered_main_days"], len(t["calendar"]))
+
+    def test_streak_and_months(self):
+        self.assertEqual(self.t["longest_streak"]["days"], max(
+            len(run) for run in "".join("x" if r["main_covered"] and r["count"] else " " for r in self.t["calendar"]).split()))
+        sept = next(m for m in self.t["months"] if m["month"] == "2026-09")
+        self.assertTrue(sept["partial"])
+        self.assertEqual(sept["covered_days"], 10)
+        self.assertAlmostEqual(sum(sept["by_type"].values()), sept["total_s"])
+
+
 class Outputs(unittest.TestCase):
     def test_real_and_demo_write_to_separate_files(self):
         self.assertNotEqual(build.default_out("real"), build.default_out("demo"))

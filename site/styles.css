@@ -19,6 +19,17 @@
   /* chart roles (validated: dataviz validate_palette.js, light + dark) */
   --series-1: #2a78d6;
   --series-2: #eb6834;
+  /* activity categories (trends page): road / track / treadmill / strength / unknown */
+  --cat-1: #2a78d6;
+  --cat-2: #0e7c66;
+  --cat-3: #8fb8ea;
+  --cat-4: #eb6834;
+  --cat-5: #9a9890;
+  /* heatmap: training minutes, light → dark */
+  --heat-1: #cfe7df;
+  --heat-2: #8ccab5;
+  --heat-3: #3f9d80;
+  --heat-4: #0e6b56;
   --band: rgba(82, 81, 78, 0.09);
   --grid: #e7e5de;
   --ai: #4a3aa7;
@@ -50,6 +61,15 @@
     --off-wash: rgba(239, 125, 117, 0.14);
     --series-1: #3987e5;
     --series-2: #d95926;
+    --cat-1: #3987e5;
+    --cat-2: #3fbf9f;
+    --cat-3: #2a5a8f;
+    --cat-4: #d95926;
+    --cat-5: #77756d;
+    --heat-1: #1f5446;
+    --heat-2: #2a7d63;
+    --heat-3: #3aa886;
+    --heat-4: #6fdfbd;
     --band: rgba(195, 194, 183, 0.1);
     --grid: #2b2b28;
     --ai: #a99ff0;
@@ -1199,4 +1219,70 @@ a.pill {
   .segments li {
     grid-template-columns: 1fr;
   }
+}
+
+/* ── trends page ───────────────────────────────────────────────────────── */
+
+.heatmap {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.heatmap svg {
+  display: block;
+}
+
+.heatmap .cell-empty {
+  fill: var(--surface-2);
+}
+
+.heatmap .cell-none {
+  fill: none;
+  stroke: var(--line);
+  stroke-dasharray: 2 2;
+}
+
+.trend-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.trend-stats b {
+  font-size: 20px;
+  color: var(--ink);
+  margin-right: 4px;
+}
+
+.donut-wrap {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+
+@media (max-width: 860px) {
+  .donut-wrap {
+    grid-template-columns: 1fr;
+  }
+}
+
+.donut-wrap svg {
+  width: 100%;
+  max-width: 280px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 6px;
+  vertical-align: -1px;
 }

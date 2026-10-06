@@ -611,6 +611,99 @@ def weekly_summary(activities: list) -> list:
     return out
 
 
+# activity_type argument of get_activities_by_date → which activity kinds that list covers
+LIST_COVERS = {"running": {"run"}, "fitness_equipment": {"strength"}, "": {"run", "strength", "other"}}
+TREND_KINDS = ("run", "strength", "other")
+
+
+def _days(start: str, end: str):
+    day, last = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
+    while day <= last:
+        yield day.isoformat()
+        day += dt.timedelta(days=1)
+
+
+def activity_coverage(snaps: Snapshots) -> dict:
+    """date → set of activity kinds whose list was captured for that date.
+    A date missing here (or missing a kind) is unknown, not a rest day."""
+    covered = {}
+    for entry in snaps.find("get_activities_by_date"):
+        args = entry["args"]
+        kinds = LIST_COVERS.get(args.get("activity_type", ""), set())
+        if not args.get("start_date") or not args.get("end_date"):
+            continue
+        for day in _days(args["start_date"], args["end_date"]):
+            covered.setdefault(day, set()).update(kinds)
+    return covered
+
+
+def trends(activities: list, snaps: Snapshots) -> dict:
+    """Calendar heatmap, month-vs-month sport balance and streaks — all computed here.
+
+    Only the activity kinds actually captured count: a day whose run and strength lists were
+    both captured but has no activity is "no recorded activity"; a day outside every list is
+    "not captured". Durations that are missing are counted, never assumed to be 0.
+    """
+    covered = activity_coverage(snaps)
+    if not covered:
+        return None
+    first, last = min(covered), max(covered)
+    by_day = {}
+    for a in activities:
+        by_day.setdefault(a["date"], []).append(a)
+    calendar = []
+    for day in _days(first, last):
+        items = by_day.get(day, [])
+        row = {"date": day, "covered": sorted(covered.get(day, set())), "count": len(items), "missing_duration": 0}
+        for kind in TREND_KINDS:
+            row[f"{kind}_s"] = round(sum(a["duration_s"] or 0 for a in items if a["kind"] == kind), 1)
+        row["missing_duration"] = sum(1 for a in items if a["duration_s"] is None)
+        row["total_s"] = round(sum(row[f"{k}_s"] for k in TREND_KINDS), 1)
+        # "main" = both run and strength lists captured, so an empty day really had none of either
+        row["main_covered"] = {"run", "strength"} <= covered.get(day, set())
+        calendar.append(row)
+
+    main_days = [r for r in calendar if r["main_covered"]]
+    active = [r for r in main_days if r["count"]]
+    streak = best = 0
+    best_end = None
+    for r in calendar:
+        if r["main_covered"] and r["count"]:
+            streak += 1
+            if streak > best:
+                best, best_end = streak, r["date"]
+        else:
+            streak = 0  # an uncovered day also breaks the streak: we cannot claim it was active
+    months = {}
+    for r in calendar:
+        if not r["main_covered"]:
+            continue
+        m = months.setdefault(r["date"][:7], {"month": r["date"][:7], "covered_days": 0, "by_type": {}, "total_s": 0.0, "count": 0})
+        m["covered_days"] += 1
+    for a in activities:
+        m = months.get(a["date"][:7])
+        if m is None or not next(r for r in calendar if r["date"] == a["date"])["main_covered"]:
+            continue
+        m["by_type"][a["type"]] = round(m["by_type"].get(a["type"], 0) + (a["duration_s"] or 0), 1)
+        m["total_s"] = round(m["total_s"] + (a["duration_s"] or 0), 1)
+        m["count"] += 1
+    for m in months.values():
+        y, mo = map(int, m["month"].split("-"))
+        days_in_month = ((dt.date(y + mo // 12, mo % 12 + 1, 1)) - dt.date(y, mo, 1)).days
+        m["days_in_month"] = days_in_month
+        m["partial"] = m["covered_days"] < days_in_month
+    return {
+        "first": first,
+        "last": last,
+        "calendar": calendar,
+        "covered_main_days": len(main_days),
+        "active_days": len(active),
+        "longest_streak": {"days": best, "end": best_end},
+        "months": sorted(months.values(), key=lambda m: m["month"]),
+        "types": sorted({a["type"] for a in activities}),
+    }
+
+
 INBODY_FIELDS = {
     "weight_kg": "體重",
     "percent_body_fat": "體脂率",
@@ -854,6 +947,7 @@ def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
         "races": normalize_races(snaps),
         "activities": activities,
         "weeks": weekly_summary(activities),
+        "trends": trends(activities, snaps),
         "details": details,
         "body": normalize_body(snaps),
         "insights": insights,

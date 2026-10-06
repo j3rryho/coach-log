@@ -5,6 +5,7 @@ import { renderActivity } from './views/activity.js';
 import { renderPlanDay } from './views/plan.js';
 import { renderSources } from './views/sources.js';
 import { renderBody } from './views/body.js';
+import { renderTrends } from './views/trends.js';
 
 const SCHEMA_VERSION = 3;
 const DATASETS = ['real', 'demo'];
@@ -60,6 +61,7 @@ const ROUTES = {
   '': ['home', (ctx) => renderHome(ctx)],
   activity: ['home', (ctx, id) => renderActivity(ctx, id)],
   plan: ['home', (ctx, date, snapshotId) => renderPlanDay(ctx, date, snapshotId)],
+  trends: ['trends', (ctx) => renderTrends(ctx)],
   body: ['body', (ctx) => renderBody(ctx)],
   sources: ['sources', (ctx) => renderSources(ctx)],
 };
