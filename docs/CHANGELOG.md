@@ -1,5 +1,15 @@
 # 變更紀錄（CHANGELOG）
 
+## 2026-10-08（branch `feat/integration-1008`，情境提醒分成跑者提醒與系統說明）
+
+### 修改
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| 首頁的情境提醒移到訓練日誌下面 | `site/js/views/home.js` | 提醒多半在講資料新不新、齊不齊，跑者自己的內容（今天、本週、摘要、日誌）排前面 | 瀏覽器：桌面與 375 px 無溢出 |
+| 每條規則加 `audience`：runner／system；CL-DATA-02（課表 UUID 改過）、CL-DATA-04（跑步日沒有課表快照）標為 system，只列在來源與限制頁；首頁註明另有幾條系統說明 | `context_report.py`、`site/js/views/home.js`、`site/js/views/sources.js` | 這兩條在解釋網站怎麼讀資料，對跑者幫助不大；規則照常執行，只改顯示位置 | `test_system_rules_are_kept_off_the_home_page`；68 項測試（3.9 與 3.14）；瀏覽器真實資料首頁只剩 CL-DATA-01、CL-BIO-01 |
+
+
 ## 2026-10-06 16:30（branch `feat/integration-1008`，目標賽事等速通過時間）
 
 ### 新增

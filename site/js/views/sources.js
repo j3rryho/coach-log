@@ -14,6 +14,10 @@ const RULE_STATUS = {
   disabled: ['停用', 'off'],
 };
 const SOURCE_KIND = { observation: '個人實測觀察', principle: '原理', ported: '移植自 training-advisor' };
+const AUDIENCE = {
+  runner: ['跑者提醒', '也顯示在首頁'],
+  system: ['系統說明', '說明網站怎麼讀資料，只列在這頁'],
+};
 
 const LIMITS = [
   'AI 解說是在本機用 Claude Code ＋ MCP 預先產生的快照，網站沒有站內聊天，也不會即時呼叫模型。',
@@ -108,16 +112,18 @@ function rulesBlock(ctx) {
   return taggedSection(
     '情境提醒規則',
     ['rule'],
-    h('p', { class: 'note', style: 'margin-top:-6px' }, report.note),
+    h('p', { class: 'note', style: 'margin-top:-6px' }, report.note,
+      ' 「跑者提醒」也顯示在首頁；「系統說明」解釋網站怎麼讀資料（例如課表編號變更、缺課表快照），只列在這頁。'),
     h(
       'ul',
       { class: 'status-list' },
       report.rules.map((r) => {
         const [label, tone] = RULE_STATUS[r.status] ?? [r.status, ''];
+        const [audience, audienceTitle] = AUDIENCE[r.audience] ?? AUDIENCE.runner;
         return h(
           'li',
           {},
-          h('div', { class: 'top' }, h('span', { class: 'mono' }, `${r.id} v${r.version}`), h('span', {}, r.title), h('span', { class: ['pill', tone] }, label)),
+          h('div', { class: 'top' }, h('span', { class: 'mono' }, `${r.id} v${r.version}`), h('span', {}, r.title), h('span', { class: ['pill', tone] }, label), h('span', { class: 'pill', title: audienceTitle }, audience)),
           r.reason && h('p', {}, `停用原因：${r.reason}`),
           r.alerts.map((a) => h('div', { class: ['alert', a.level === 'info' && 'info'] }, a.text)),
           h('p', { class: 'meta' }, `來源（${SOURCE_KIND[r.source.kind] ?? r.source.kind}）：${r.source.text}${r.source.ported_from ? `（${r.source.ported_from}）` : ''}`),

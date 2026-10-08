@@ -90,8 +90,11 @@ function todayCard(ctx, today) {
 
 function alerts(ctx) {
   const report = ctx.site.context;
-  const fired = report.rules.filter((r) => r.status === 'triggered');
-  const disabled = report.rules.filter((r) => r.status === 'disabled');
+  // "system" rules explain how the site reads the data; they are listed on the sources page only
+  const forRunner = report.rules.filter((r) => r.audience !== 'system');
+  const fired = forRunner.filter((r) => r.status === 'triggered');
+  const disabled = forRunner.filter((r) => r.status === 'disabled');
+  const system = report.rules.filter((r) => r.audience === 'system' && r.status === 'triggered');
   const sources = report.sources.filter((s) => s.status !== 'ok');
   return taggedSection(
     '情境提醒',
@@ -106,6 +109,7 @@ function alerts(ctx) {
         'p',
         { class: 'note' },
         `${fired.length} 條觸發、${disabled.length} 條因資料不足停用；${sources.length} 個資料源不是最新或不完整。`,
+        system.length > 0 && `另有 ${system.length} 條系統說明（${system.map((r) => r.title).join('、')}）只列在來源與限制頁。`,
         h('a', { href: '#/sources' }, '看資料狀態與全部規則 →')
       ),
       h('p', { class: 'note' }, report.note)

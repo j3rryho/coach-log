@@ -83,7 +83,7 @@
 | `plan.days[]` | 最近一次擷取的那週：`snapshot_id`、`history`（這天所有快照 ID）、`uuids_seen` |
 | `pairings[]` | `date`、`activity_id`（可為 null）、`snapshot_id`（可為 null）、`status`（confirmed／candidate／unmatched／upcoming）、`basis[]`、`issues[]`、`fit_workout`、`multiple_runs_that_day`、`uuid_changed` |
 | `insights[].meta` | build.py 產生：`subject`（activity／workout_snapshot）、`kind`（pre_run／post_run／retrospective）、`briefing_kind`、`written_at`、`data_as_of`、`cited_snapshots` |
-| `context` | `sources[]`（id、status：ok／stale／partial／missing、reason、as_of、checks）、`rules[]`（id、version、title、source、limits、requires、status：triggered／clear／disabled、reason、alerts） |
+| `context` | `sources[]`（id、status：ok／stale／partial／missing、reason、as_of、checks）、`rules[]`（id、version、title、audience：runner＝首頁也顯示／system＝只列在來源與限制頁、source、limits、requires、status：triggered／clear／disabled、reason、alerts） |
 | `activities[]` | 新增 `type_known`、`pairing`；`distance_m`／`duration_s` 缺值為 null（舊版是 0） |
 
 **單位**：時間秒、距離公尺、速度 m/s（原始）、配速秒／公里（計算）、心率 bpm。沒有時區的 Garmin 時間視為 Asia/Taipei。

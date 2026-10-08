@@ -19,9 +19,13 @@ import datetime as dt
 
 STALE_AFTER_DAYS_INBODY = 30
 
+# audience: "runner" reminders appear on the home page; "system" ones explain how the site
+# reads the data (UUID changes, missing snapshots) and are listed only on the sources page.
+AUDIENCES = {"runner", "system"}
+
 RULES = [
     {
-        "id": "CL-DATA-01", "version": 1, "title": "課表快照不是今天擷取的",
+        "id": "CL-DATA-01", "version": 1, "title": "課表快照不是今天擷取的", "audience": "runner",
         "requires": {"coach_plan": {"ok", "stale"}},
         "source": {"kind": "observation", "text": "實測：Coach 每天凌晨重排（created_date 時間為 00:16），10/5 23:34 與 10/6 11:45 兩次快照中，沒跑步的 10/6 Base 也換了 UUID。",
                    "date": "2026-10-06"},
@@ -29,35 +33,35 @@ RULES = [
         "reviewed": "2026-10-06",
     },
     {
-        "id": "CL-DATA-02", "version": 1, "title": "同一天的課表 UUID 改過",
+        "id": "CL-DATA-02", "version": 1, "title": "同一天的課表 UUID 改過", "audience": "system",
         "requires": {"coach_plan": {"ok", "stale"}},
         "source": {"kind": "observation", "text": "實測：10/5 跑完 Sprint 後，Coach 立刻換掉當天課表的 UUID，completed 仍是 false。", "date": "2026-10-05"},
         "limits": "UUID 改變不代表內容改變；只提醒以跑前保存的版本為準。",
         "reviewed": "2026-10-06",
     },
     {
-        "id": "CL-DATA-03", "version": 1, "title": "FIT 內嵌課表和課前快照不一致",
+        "id": "CL-DATA-03", "version": 1, "title": "FIT 內嵌課表和課前快照不一致", "audience": "runner",
         "requires": {"coach_plan": {"ok", "stale"}, "fit": {"ok", "partial"}},
         "source": {"kind": "principle", "text": "課前快照是當時 Coach 給的版本，FIT 內嵌的是手錶實際執行的版本，兩者可能不同（例如手錶上改過、或用了複本）。"},
         "limits": "只比對步驟數、時長／距離與重複次數，不比對目標值。",
         "reviewed": "2026-10-06",
     },
     {
-        "id": "CL-DATA-04", "version": 1, "title": "跑步日沒有課表快照",
+        "id": "CL-DATA-04", "version": 1, "title": "跑步日沒有課表快照", "audience": "system",
         "requires": {"activities": {"ok", "stale", "partial"}},
         "source": {"kind": "principle", "text": "Coach API 只回傳當週；沒在當天擷取的日子，課表永久缺失。沒有快照不等於休息日或輕鬆跑。"},
         "limits": "只看最近 14 天。",
         "reviewed": "2026-10-06",
     },
     {
-        "id": "CL-PLAN-01", "version": 1, "title": "今天的課表還沒有課前解說",
+        "id": "CL-PLAN-01", "version": 1, "title": "今天的課表還沒有課前解說", "audience": "runner",
         "requires": {"coach_plan": {"ok"}},
         "source": {"kind": "principle", "text": "課前解說要在跑步前、依當天的課表快照產生，才算課前。"},
         "limits": "需要今天擷取的課表；快照過期時停用，避免對舊版本下結論。",
         "reviewed": "2026-10-06",
     },
     {
-        "id": "CL-ENV-01", "version": 1, "title": "熱天提醒",
+        "id": "CL-ENV-01", "version": 1, "title": "熱天提醒", "audience": "runner",
         "requires": {"weather_forecast": {"ok"}},
         "source": {"kind": "ported", "text": "training-advisor R-ENV-01（露點分級）的提醒概念；配速放寬處方不移植。",
                    "ported_from": "training-advisor/training_advisor/domain/rules/environment.py（未提交）"},
@@ -65,7 +69,7 @@ RULES = [
         "reviewed": "2026-10-06",
     },
     {
-        "id": "CL-BIO-01", "version": 1, "title": "InBody 變化在量測誤差內",
+        "id": "CL-BIO-01", "version": 1, "title": "InBody 變化在量測誤差內", "audience": "runner",
         "requires": {"inbody": {"ok", "stale", "partial"}},
         "source": {"kind": "ported", "text": "training-advisor R-BIO-01（InBody 誤差帶）；誤差帶改為由本資料集的同日重複量測計算，不寫死個人數字。",
                    "ported_from": "training-advisor/training_advisor/domain/rules/body.py（未提交）"},
@@ -243,7 +247,7 @@ def report(site: dict, now: dt.datetime, parse_time) -> dict:
     by_id = {s["id"]: s for s in sources}
     rules = []
     for rule in RULES:
-        entry = {k: rule[k] for k in ("id", "version", "title", "source", "limits", "reviewed")}
+        entry = {k: rule[k] for k in ("id", "version", "title", "audience", "source", "limits", "reviewed")}
         entry["requires"] = {k: sorted(v) for k, v in rule["requires"].items()}
         reason = _disabled_reason(rule, site, by_id)
         if reason:

@@ -279,6 +279,14 @@ class ContextReport(unittest.TestCase):
             self.assertIsInstance(r["version"], int)
             self.assertTrue(r["source"]["text"] and r["limits"])
 
+    def test_system_rules_are_kept_off_the_home_page(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        audience = {r["id"]: r["audience"] for r in site["context"]["rules"]}
+        self.assertTrue(set(audience.values()) <= context_report.AUDIENCES)
+        self.assertEqual({k for k, v in audience.items() if v == "system"}, {"CL-DATA-02", "CL-DATA-04"})
+        # moving a rule changes only where it is shown, not whether it runs
+        self.assertEqual(rule(site, "CL-DATA-02")["status"], "triggered")
+
     def test_stale_plan_disables_dependent_rule_with_reason(self):
         site = build.build(DEMO, "demo", log=QUIET, as_of="2026-10-09T08:00+08:00")
         self.assertEqual(source(site, "coach_plan")["status"], "stale")

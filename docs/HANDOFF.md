@@ -36,7 +36,7 @@
 
 ```bash
 cd ~/Documents/Vibe-Coding/coach-log
-python3 -m unittest discover -s tests    # 67 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
+python3 -m unittest discover -s tests    # 68 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
 python3 build.py --dataset demo          # → site/data/demo/site.json（任何電腦都能跑）
 python3 build.py                         # → site/data/real/site.json（需要本機 data/real/）
 node serve.mjs 8123                      # http://localhost:8123 （真實）、http://localhost:8123/?data=demo （示範）
