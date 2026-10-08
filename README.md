@@ -77,7 +77,7 @@ python3 -m unittest discover -s tests
 
 ## 展示
 
-頁面：首頁（今天課表、情境提醒、本週課表、每週摘要、訓練日誌）→ 課表頁（步驟、課前解說、配對、歷次快照）→ 活動頁（配對、課表 vs 實際、每圈心率、AI 回顧）→ 趨勢（訓練熱圖、今年 vs 去年、每月／每週跑量、夜間 HRV）→ 身體組成 → 來源與限制。展示順序見 `docs/DELIVERY.md` 與 `presentation/speaker-notes.md`。
+頁面：首頁（今天課表、本週課表、每週摘要、訓練日誌、情境提醒）→ 課表頁（步驟、課前解說、配對、歷次快照）→ 活動頁（配對、課表 vs 實際、每圈心率、AI 回顧）→ 趨勢（訓練熱圖、今年 vs 去年、每月／每週跑量、夜間 HRV）→ 身體組成 → 來源與限制。展示順序見 `docs/DELIVERY.md` 與 `presentation/speaker-notes.md`。
 
 簡報：
 

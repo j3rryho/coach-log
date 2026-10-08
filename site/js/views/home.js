@@ -27,7 +27,8 @@ export function renderHome(ctx) {
   const today = ctx.today;
   return {
     title: '',
-    node: h('div', {}, demoBanner(ctx), hero(ctx, today), alerts(ctx), week(ctx, today), weekly(ctx), log(ctx)),
+    // reminders are mostly about data freshness and coverage, so they follow the runner's own content
+    node: h('div', {}, demoBanner(ctx), hero(ctx, today), week(ctx, today), weekly(ctx), log(ctx), alerts(ctx)),
   };
 }
 
