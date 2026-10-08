@@ -8,3 +8,6 @@ __pycache__/
 *.pyc
 # generated, one folder per dataset (site/data/real, site/data/demo)
 site/data/
+# decks edited by hand in the project root (screenshots contain real data)
+/coachlog-deck*.pptx
+/coachlog-deck*.pdf
