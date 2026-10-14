@@ -1,0 +1,5 @@
+# Only for server.py (login, sync, LINE, AI). build.py and the tests stay standard-library.
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements-server.txt
+garminconnect==0.3.17
+fitparse==1.2.0
+anthropic==1.13.0

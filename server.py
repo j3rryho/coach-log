@@ -1,0 +1,238 @@
+"""Local Coach Log server: the website plus the buttons that used to be terminal commands.
+
+    .venv/bin/python server.py            # http://localhost:8130
+    .venv/bin/python server.py --port 9000
+
+Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 page:
+    GET  /api/status          what is logged in / configured, last sync
+    POST /api/garmin/login    {email, password}  → "ok" | "needs_mfa"   (password never stored)
+    POST /api/garmin/mfa      {code}
+    POST /api/garmin/logout
+    POST /api/sync            fetch new Garmin data → rebuild → LINE message for each new scored run
+    POST /api/line/test       send the latest scored run to LINE
+    POST /api/ai/review       {activity_id} → Claude API review, checked and saved, then rebuild
+    GET  /api/ai/prompt?activity_id=…  the same prompt as text, for your own AI subscription
+    POST /webhook/line        LINE events (signature-checked): remembers who added the bot
+
+Listens on 127.0.0.1 only. POSTs from the page must carry the X-Coach-Log header, so another
+site open in the same browser cannot trigger them. Real data only (data/real); the demo stays static.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import threading
+import traceback
+from http import HTTPStatus
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+import ai  # noqa: E402
+import build  # noqa: E402
+import notify_line  # noqa: E402
+import sync  # noqa: E402
+
+DATA = ROOT / "data" / "real"
+STATE = DATA / ".secrets" / "server_state.json"
+LOCK = threading.Lock()  # one sync / rebuild at a time
+SESSION = sync.GarminSession(DATA)
+
+
+def load_state() -> dict:
+    return json.loads(STATE.read_text()) if STATE.exists() else {}
+
+
+def save_state(state: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(state, ensure_ascii=False, indent=1))
+
+
+def rebuild() -> dict:
+    site = build.build(DATA, "real", log=lambda *_: None)
+    out = build.default_out("real")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(site, ensure_ascii=False, indent=1) + "\n")
+    return site
+
+
+def latest_scored(site: dict):
+    for a in site["activities"]:
+        execution = site["details"].get(str(a["id"]), {}).get("execution")
+        if a["kind"] == "run" and execution:
+            return a, execution
+    return None, None
+
+
+def notify(site: dict, activity_ids) -> list:
+    """LINE message for each listed run that has an execution score; errors are reported, not raised."""
+    if not notify_line.configured():
+        return []
+    sent = []
+    url = os.environ.get("COACH_LOG_PUBLIC_URL")
+    by_id = {str(a["id"]): a for a in site["activities"]}
+    for aid in activity_ids:
+        execution = site["details"].get(str(aid), {}).get("execution")
+        if execution and str(aid) in by_id:
+            try:
+                how = notify_line.send(DATA, [notify_line.run_message(by_id[str(aid)], execution, url)])
+                sent.append({"activity_id": aid, "sent": how})
+            except notify_line.LineError as e:
+                sent.append({"activity_id": aid, "error": str(e)})
+    return sent
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT / "site"), **kwargs)
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def log_message(self, fmt, *args):  # keep the terminal quiet except for API calls
+        if self.path.startswith(("/api", "/webhook")):
+            sys.stderr.write(f"{self.command} {self.path.split('?')[0]} → {args[1] if len(args) > 1 else ''}\n")
+
+    # ── helpers ──
+    def reply(self, status: int, payload: dict):
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self) -> bytes:
+        length = int(self.headers.get("Content-Length") or 0)
+        return self.rfile.read(length) if length else b""
+
+    def json_body(self) -> dict:
+        raw = self.body()
+        return json.loads(raw) if raw else {}
+
+    # ── routes ──
+    def do_GET(self):
+        url = urlparse(self.path)
+        if url.path == "/api/status":
+            return self.reply(200, self.status())
+        if url.path == "/api/ai/prompt":
+            aid = (parse_qs(url.query).get("activity_id") or [""])[0]
+            try:
+                site = json.loads(build.default_out("real").read_text())
+                return self.reply(200, {"prompt": ai.prompt_text(site, aid)})
+            except (ai.AIError, StopIteration, KeyError) as e:
+                return self.reply(400, {"error": str(e) or "找不到這筆活動"})
+        return super().do_GET()
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        if path == "/webhook/line":
+            return self.line_webhook()
+        if self.headers.get("X-Coach-Log") != "1":
+            return self.reply(HTTPStatus.FORBIDDEN, {"error": "missing X-Coach-Log header"})
+        try:
+            if path == "/api/garmin/login":
+                data = self.json_body()
+                return self.reply(200, {"status": SESSION.start(data.get("email", ""), data.get("password", ""))})
+            if path == "/api/garmin/mfa":
+                return self.reply(200, {"status": SESSION.mfa(self.json_body().get("code", ""))})
+            if path == "/api/garmin/logout":
+                SESSION.logout()
+                return self.reply(200, {"status": "ok"})
+            if path == "/api/sync":
+                return self.sync()
+            if path == "/api/line/test":
+                site = json.loads(build.default_out("real").read_text())
+                activity, _ = latest_scored(site)
+                if not activity:
+                    return self.reply(400, {"error": "還沒有有執行分數的跑步"})
+                return self.reply(200, {"sent": notify(site, [activity["id"]])})
+            if path == "/api/ai/review":
+                return self.ai_review(self.json_body().get("activity_id"))
+        except (sync.SyncError, notify_line.LineError, ai.AIError, build.BuildError) as e:
+            return self.reply(400, {"error": str(e)})
+        except Exception as e:  # unexpected: log the traceback here, show a short message on the page
+            traceback.print_exc()
+            return self.reply(500, {"error": f"{type(e).__name__}: {e}"})
+        return self.reply(404, {"error": "not found"})
+
+    def status(self) -> dict:
+        try:
+            logged_in = SESSION.client is not None or SESSION.has_tokens()
+        except OSError:
+            logged_in = False
+        return {
+            "mode": "server",
+            "garmin": {"logged_in": logged_in, "pending_mfa": SESSION._pending is not None},
+            "line": {"configured": notify_line.configured(), "recipients": len(notify_line.known_users(DATA)),
+                     "user_id_set": bool(os.environ.get("LINE_USER_ID")), "public_url": os.environ.get("COACH_LOG_PUBLIC_URL")},
+            "ai": {"configured": ai.configured(), "model": ai.MODEL},
+            "last_sync": load_state().get("last_sync"),
+        }
+
+    def sync(self):
+        if not LOCK.acquire(blocking=False):
+            return self.reply(409, {"error": "同步正在進行中"})
+        try:
+            result = sync.sync(SESSION, DATA, log=lambda line: sys.stderr.write(line + "\n"))
+            site = rebuild()
+            result["notified"] = notify(site, result["new_runs"])
+            state = load_state()
+            state["last_sync"] = result
+            save_state(state)
+            return self.reply(200, result)
+        finally:
+            LOCK.release()
+
+    def ai_review(self, activity_id):
+        if not ai.configured():
+            return self.reply(400, {"error": "沒有設定 Claude API 金鑰（ANTHROPIC_API_KEY）；可以改用「複製提示到你的 AI」"})
+        with LOCK:
+            site = json.loads(build.default_out("real").read_text())
+            path = ai.generate(site, activity_id, DATA / "insights")
+            try:
+                rebuild()
+            except build.BuildError:
+                path.unlink()  # the review did not pass build.py's checks: do not keep it
+                rebuild()
+                raise
+        return self.reply(200, {"saved": path.name})
+
+    def line_webhook(self):
+        raw = self.body()
+        if not notify_line.verify_signature(raw, self.headers.get("X-Line-Signature", "")):
+            return self.reply(HTTPStatus.FORBIDDEN, {"error": "bad signature"})
+        for event in json.loads(raw).get("events", []):
+            user = (event.get("source") or {}).get("userId")
+            if user and event.get("type") in ("follow", "message"):
+                notify_line.remember_user(DATA, user)
+        return self.reply(200, {})
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--port", type=int, default=8130)
+    a = p.parse_args(argv)
+    if not DATA.exists():
+        print(f"✗ {DATA} 不存在：這個伺服器只服務本機的真實資料", file=sys.stderr)
+        return 1
+    server = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    print(f"Coach Log → http://localhost:{a.port}  （Ctrl+C 結束）")
+    print(f"  LINE：{'已設定' if notify_line.configured() else '未設定（LINE_CHANNEL_ACCESS_TOKEN）'}　"
+          f"AI：{'已設定' if ai.configured() else '未設定（ANTHROPIC_API_KEY）'}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

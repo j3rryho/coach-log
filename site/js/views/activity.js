@@ -4,6 +4,7 @@ import { insightKindPill, layer, layerLegend, pairingDetail, sourceNote, taggedS
 import { insightTabs, sources } from './insight.js';
 import { lapChart } from './chart.js';
 import { scoreTimeline } from './score.js';
+import { get, post } from '../api.js';
 import { weatherText } from './common.js';
 
 const STEP_NAME = {
@@ -41,6 +42,7 @@ export function renderActivity(ctx, id) {
       planVsActual(ctx, a, detail),
       analysis?.laps?.length ? lapsBlock(ctx, detail, insight) : null,
       insight ? insightBlock(ctx, insight) : noInsight(a),
+      ctx.server && detail.execution ? aiActions(ctx, a) : null,
       sourceNote(ctx, [a.src, detail.summary?.src, detail.weather?.src].filter(Boolean)),
       a.id < 900000000 &&
         h(
@@ -50,6 +52,40 @@ export function renderActivity(ctx, id) {
         )
     ),
   };
+}
+
+/** server.py only: write a review with the site's Claude API key, or copy the prompt to your own AI. */
+function aiActions(ctx, a) {
+  const out = h('p', { class: 'note', role: 'status', 'aria-live': 'polite' });
+  const generate = h('button', { class: 'chip primary', type: 'button', onclick: async () => {
+    generate.disabled = true;
+    out.textContent = 'Claude 撰寫中…（程式會核對每個數字與引用）';
+    try {
+      await post('api/ai/review', { activity_id: a.id });
+      out.textContent = '已發布，重新載入中…';
+      setTimeout(() => location.reload(), 800);
+    } catch (err) {
+      out.textContent = err.message;
+      generate.disabled = false;
+    }
+  } }, '產生 AI 回顧（Claude API）');
+  const copy = h('button', { class: 'chip', type: 'button', onclick: async () => {
+    try {
+      const { prompt } = await get(`api/ai/prompt?activity_id=${a.id}`);
+      await navigator.clipboard.writeText(prompt);
+      out.textContent = '已複製。貼到你自己的 Claude、ChatGPT 或 Gemini 即可；那邊的回答不會經過程式核對。';
+    } catch (err) {
+      out.textContent = `無法複製：${err.message}`;
+    }
+  } }, '複製提示到你的 AI');
+  return taggedSection(
+    'AI 回顧',
+    ['ai'],
+    h('div', { class: 'card' },
+      h('p', { style: 'margin-top:0' }, 'AI 只拿到上面程式算好的數字。用網站的 Claude API 產生時，每個數字和引用都會再核對一次，不一致就不發布。'),
+      h('div', { class: 'chips' }, ctx.server.ai.configured && generate, copy),
+      out)
+  );
 }
 
 function back() {

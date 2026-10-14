@@ -95,7 +95,7 @@ export function claims(ctx, insight, list) {
   );
 }
 
-const TABS = [
+const ALL_TABS = [
   ['review', '訓後回顧', reviewPanel],
   ['briefing', '課表解說', briefingPanel],
   ['fields', '欄位檢查', fieldsPanel],
@@ -118,7 +118,7 @@ function reviewPanel(ctx, insight) {
   return h(
     'div',
     {},
-    h(
+    review.metrics?.length > 0 && h(
       'ul',
       { class: 'metrics' },
       review.metrics.map((m) => {
@@ -134,8 +134,8 @@ function reviewPanel(ctx, insight) {
     ),
     h('h3', { class: 'subhead' }, '觀察'),
     claims(ctx, insight, review.points),
-    h('h3', { class: 'subhead' }, '下次'),
-    claims(ctx, insight, review.next)
+    review.next?.length > 0 && h('h3', { class: 'subhead' }, '下次'),
+    review.next?.length > 0 && claims(ctx, insight, review.next)
   );
 }
 
@@ -163,7 +163,10 @@ function fieldsPanel(ctx, insight) {
 
 /** Briefing / review / field-check tabs for one insight. */
 export function insightTabs(ctx, insight) {
-  let active = 'review';
+  // an in-app AI review has only the review section; show the tabs that have content
+  const present = { review: insight.review, briefing: insight.briefing, fields: insight.field_check };
+  const TABS = ALL_TABS.filter(([value]) => present[value]);
+  let active = TABS[0][0];
   const tablist = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'AI 解說' });
   const panel = h('div', { class: 'tabpanel', role: 'tabpanel', tabindex: '0' });
   const select = (value, focus) => {

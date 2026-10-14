@@ -18,6 +18,9 @@ sys.path.insert(0, str(ROOT))
 import build  # noqa: E402
 import context_report  # noqa: E402
 import safecalc  # noqa: E402
+import ai  # noqa: E402
+import sync  # noqa: E402
+import notify_line  # noqa: E402
 
 DEMO = ROOT / "data" / "demo"
 QUIET = lambda *_: None  # noqa: E731
@@ -587,6 +590,85 @@ class ExecutionScore(unittest.TestCase):
         for e in scored:
             self.assertTrue(0 <= e["score"] <= 100)
             self.assertIn(f"{e['score']}%｜{e['grade']}", e["line_text"])
+
+
+class AIReview(unittest.TestCase):
+    """The in-app review: offline checks only (no API call)."""
+
+    def setUp(self):
+        self.site = build.build(DEMO, "demo", log=QUIET)
+        self.aid = next(k for k, d in self.site["details"].items() if d.get("execution"))
+        self.items = ai.evidence_items(self.site, self.aid)
+
+    def review(self, text):
+        return {"summary": "照課表完成。", "points": [{"text": text, "evidence": ["s0_hr", "s0_hr_high"]}], "next": []}
+
+    def test_prompt_lists_only_computed_values(self):
+        prompt = ai.prompt_text(self.site, self.aid)
+        for e in self.items:
+            self.assertIn(f"{e['id']}：", prompt)
+        self.assertTrue(all(e["kind"] == "computed" for e in self.items))
+
+    def test_saved_review_passes_build_verification(self):
+        hr = next(e for e in self.items if e["id"] == "s0_hr")["shown"]
+        insight = ai.insight_from_review(self.site, self.aid, self.review(f"平均心率 {hr}，低於上限 147。"), self.items, "test-model")
+        with TempDemo() as d:
+            d.write_insight(f"{insight['id']}.json", insight)
+            site = d.build()
+        saved = next(i for i in site["insights"] if i["id"] == insight["id"])
+        self.assertEqual(saved["meta"]["kind"], "post_run")
+
+    def test_number_not_from_build_is_rejected(self):
+        with self.assertRaises(ai.AIError):
+            ai.insight_from_review(self.site, self.aid, self.review("平均心率 150，低於上限 147。"), self.items, "test-model")
+
+    def test_unknown_or_missing_evidence_is_rejected(self):
+        bad = {"summary": "x", "points": [{"text": "心率穩定", "evidence": ["made_up"]}], "next": []}
+        with self.assertRaises(ai.AIError):
+            ai.insight_from_review(self.site, self.aid, bad, self.items, "m")
+        bare = {"summary": "x", "points": [{"text": "心率穩定", "evidence": []}], "next": []}
+        with self.assertRaises(ai.AIError):
+            ai.insight_from_review(self.site, self.aid, bare, self.items, "m")
+
+
+class SyncConverters(unittest.TestCase):
+    """python-garminconnect replies → the shape build.py reads (synthetic replies, no network)."""
+
+    def test_activity_list(self):
+        raw = [{"activityId": 1, "activityName": "Tempo", "activityType": {"typeKey": "running"}, "eventType": {"typeKey": "training"},
+                "startTimeLocal": "2026-10-08 18:01:59", "distance": 4719.6, "duration": 1417.6, "averageHR": 149.0, "maxHR": 165.0}]
+        doc = sync.convert_activities(raw, "2026-10-08", "2026-10-08")
+        a = doc["activities"][0]
+        self.assertEqual((a["id"], a["type"], a["start_time"], a["avg_hr_bpm"]), (1, "running", "2026-10-08 18:01:59", 149.0))
+        self.assertFalse(doc["has_more"])
+
+    def test_weather_converts_units(self):
+        w = sync.convert_weather({"temp": 73.94, "apparentTemp": 73.94, "dewPoint": 71.96, "relativeHumidity": 93,
+                                  "windSpeed": 3.728, "windDirection": 96, "windDirectionCompassPoint": "E"}, 7)
+        self.assertEqual((w["temperature"], w["dew_point"], w["wind_speed"], w["wind_direction_compass"]), (23.3, 22.2, 6, "e"))
+
+    def test_missing_values_stay_none(self):
+        w = sync.convert_weather({}, 7)
+        self.assertIsNone(w["temperature"])
+        self.assertIsNone(w["wind_speed"])
+
+    def test_position_fields_are_dropped(self):
+        self.assertTrue(sync.is_private("lap", "start_position_lat"))
+        self.assertTrue(sync.is_private("lap", "unknown_27"))
+        self.assertFalse(sync.is_private("workout_step", "unknown_27"))
+        self.assertFalse(sync.is_private("lap", "avg_heart_rate"))
+
+
+class LineMessage(unittest.TestCase):
+    def test_flex_message_carries_the_score_and_watch_text(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        aid, detail = next((k, d) for k, d in site["details"].items() if d.get("execution"))
+        activity = next(a for a in site["activities"] if str(a["id"]) == aid)
+        msg = notify_line.run_message(activity, detail["execution"], "http://example.test")
+        self.assertEqual(msg["altText"], detail["execution"]["line_text"])
+        self.assertIn(f"{detail['execution']['score']}%", json.dumps(msg, ensure_ascii=False))
+        self.assertIn(f"#/activity/{aid}", json.dumps(msg))
+        self.assertNotIn("footer", notify_line.run_message(activity, detail["execution"], None)["contents"])
 
 
 class Outputs(unittest.TestCase):

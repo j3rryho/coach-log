@@ -6,6 +6,8 @@ import { renderPlanDay } from './views/plan.js';
 import { renderSources } from './views/sources.js';
 import { renderBody } from './views/body.js';
 import { renderTrends } from './views/trends.js';
+import { renderSync } from './views/sync.js';
+import { status as serverStatus } from './api.js';
 
 const SCHEMA_VERSION = 3;
 const DATASETS = ['real', 'demo'];
@@ -64,6 +66,7 @@ const ROUTES = {
   trends: ['trends', (ctx) => renderTrends(ctx)],
   body: ['body', (ctx) => renderBody(ctx)],
   sources: ['sources', (ctx) => renderSources(ctx)],
+  sync: ['sync', (ctx) => renderSync(ctx)],
 };
 
 function render(ctx) {
@@ -133,9 +136,12 @@ function renderError(kind, error) {
 }
 
 const kind = datasetFromUrl();
-loadSite(kind)
-  .then((site) => {
+Promise.all([loadSite(kind), kind === 'real' ? serverStatus() : null])
+  .then(([site, server]) => {
     const ctx = indexSite(site);
+    // server.py adds login, sync, LINE and AI controls; a static server shows the read-only site
+    ctx.server = server;
+    document.getElementById('nav-sync').hidden = !server;
     renderDataset(site);
     renderFooter(site);
     window.addEventListener('hashchange', () => render(ctx));

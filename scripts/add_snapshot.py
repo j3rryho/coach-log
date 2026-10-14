@@ -17,7 +17,8 @@ import json
 import sys
 from pathlib import Path
 
-CAPTURES = {"mcp_result_file", "transcribed", "synthetic"}
+# sync_raw / sync_converted: written by sync.py from python-garminconnect (the web page's sync button)
+CAPTURES = {"mcp_result_file", "transcribed", "synthetic", "sync_raw", "sync_converted"}
 
 
 def add(file: Path, tool: str, args: dict, fetched_at: str, capture: str, server: str, note=None, replace=False) -> dict:

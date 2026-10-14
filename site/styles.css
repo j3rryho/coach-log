@@ -1522,3 +1522,54 @@ details.source-note {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Sync page and server-only controls ─────────────────────────────── */
+
+.chip.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.chip[disabled] {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.form-grid label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.form-grid input,
+.form-row input {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  min-width: 0;
+}
+
+.plain-list {
+  margin: 0;
+  padding: 14px 14px 14px 34px;
+  font-size: 14px;
+  color: var(--ink-2);
+}

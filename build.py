@@ -1182,9 +1182,13 @@ def verify_evidence(item: dict, snaps: Snapshots, details: dict):
             if not same(actual, ev["value"], ev.get("tolerance", 0)):
                 raise BuildError(f"{eid}: snapshot has {actual!r}, insight says {ev['value']!r}")
         elif kind == "computed":
-            analysis = details.get(str(ev["activity_id"]), {}).get("analysis")
+            # `of` picks which build.py result the path is read from (default: the lap analysis)
+            scope = ev.get("of", "analysis")
+            if scope not in ("analysis", "execution", "weather"):
+                raise BuildError(f"{eid}: unknown computed scope {scope!r}")
+            analysis = details.get(str(ev["activity_id"]), {}).get(scope)
             if analysis is None:
-                raise BuildError(f"{eid}: no computed analysis for activity {ev['activity_id']}")
+                raise BuildError(f"{eid}: no computed {scope} for activity {ev['activity_id']}")
             try:
                 actual = resolve(analysis, ev["path"])
             except (KeyError, IndexError, TypeError) as e:
