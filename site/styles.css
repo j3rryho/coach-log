@@ -1288,6 +1288,11 @@ a.pill {
   display: block;
 }
 
+/* month labels: SVG text defaults to black, invisible on the dark theme */
+.heatmap svg text {
+  fill: var(--ink-2);
+}
+
 .heatmap .cell-empty {
   fill: var(--surface-2);
 }

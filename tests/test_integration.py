@@ -851,6 +851,33 @@ class LineMessage(unittest.TestCase):
         self.assertIn("Garmin 執行分數 19%", texts)
 
 
+class WeekView(unittest.TestCase):
+    """The home page week runs Monday to Sunday; every day says where its workout came from."""
+
+    def test_monday_to_sunday_with_a_source_for_every_day(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        days = site["plan"]["days"]
+        self.assertEqual(len(days), 7)
+        self.assertEqual(dt.date.fromisoformat(days[0]["date"]).weekday(), 0)
+        self.assertEqual(days[0]["date"], site["plan"]["week_of"])
+        for d in days:
+            self.assertEqual(sum(bool(d.get(k)) for k in ("snapshot_id", "executed", "missing")), 1, d)
+
+    def test_a_past_day_shows_the_workout_the_watch_ran(self):
+        analysis = {"workout": {"name": "Base", "description": None, "estimated_duration_s": 3720.0}}
+        snaps = build.Snapshots(DEMO / "raw")
+        snapshots = build.workout_snapshots(snaps)
+        window_days = {w["date"] for w in snaps.doc(snaps.find("get_garmin_coach_workouts")[0]["ref"])["workouts"]}
+        monday = dt.date.fromisoformat(min(window_days))
+        monday -= dt.timedelta(days=monday.weekday())
+        past = next(d for d in ((monday + dt.timedelta(days=i)).isoformat() for i in range(7)) if d not in window_days)
+        run = {"id": 1, "date": past, "kind": "run"}
+        plan = build.normalize_plan(snaps, snapshots, monday, [run], {"1": {"analysis": analysis}})
+        day = next(d for d in plan["days"] if d["date"] == past)
+        self.assertEqual(day["executed"]["name"], "Base")
+        self.assertNotIn("snapshot_id", day)
+
+
 class FakeGarminModule:
     """Stands in for python-garminconnect: login() succeeds as `name`, or raises when name is None."""
 

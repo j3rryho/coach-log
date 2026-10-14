@@ -99,7 +99,8 @@ def source_status(site: dict, now: dt.datetime) -> list:
         out.append(_source("coach_plan", "Garmin Coach 課表", "missing", "沒有任何 Coach 課表快照。"))
     else:
         snaps = {s["id"]: s for s in site["workout_snapshots"]}
-        days = [snaps[d["snapshot_id"]] for d in plan["days"]]
+        # only the days the latest Coach window covers (earlier days of the week come from FIT or older captures)
+        days = [snaps[d["snapshot_id"]] for d in plan["days"] if d.get("snapshot_id") and snaps[d["snapshot_id"]]["src"] == plan["src"]]
         no_detail = [d["date"] for d in days if not d["rest"] and d["detail_status"] != "ok"]
         no_uuid = [d["date"] for d in days if not d["garmin_uuid"]]
         checks = [f"課表日數 {len(days)}", f"缺步驟明細 {len(no_detail)} 天", f"缺 UUID {len(no_uuid)} 天"]

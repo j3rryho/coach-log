@@ -56,7 +56,7 @@ function hero(ctx, today) {
 
 function todayCard(ctx, today) {
   const days = ctx.site.plan?.days ?? [];
-  const day = ctx.planDays.get(today) ?? days.find((d) => d.date > today);
+  const day = ctx.planDays.get(today) ?? days.find((d) => d.date > today && d.snapshot_id);
   if (!day) {
     return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'Garmin Coach'),
       h('h1', {}, '沒有今天的課表快照'), h('p', { class: 'muted' }, '課表未知（不代表休息日）；需要先擷取當週的 Coach 課表。'));
@@ -211,12 +211,27 @@ function week(ctx, today) {
       'div',
       { class: 'week', role: 'list' },
       plan.days.map((day) => {
+        const date = h('span', { class: 'd' }, `${day.date.slice(5).replace('-', '/')} 週${weekday(day.date)}`);
+        if (day.missing) {
+          return h('div', { class: ['day', 'is-rest', day.date === today && 'is-today'], role: 'listitem', title: '這天沒有擷取到 Coach 課表' },
+            date, h('span', { class: 'w' }, '沒有擷取'), h('span', { class: 'm' }, '不代表休息'));
+        }
+        if (day.executed) {  // a past day: the workout the watch ran, read from the FIT file
+          const execution = ctx.site.details[String(day.executed.activity_id)]?.execution;
+          return h('a', { class: ['day', day.date === today && 'is-today'], role: 'listitem', href: `#/activity/${day.executed.activity_id}`,
+            title: '手錶實際執行的課表（FIT 檔）' },
+            date, h('span', { class: 'w' }, day.executed.name),
+            day.executed.estimated_duration_s && h('span', { class: 'm' }, span(day.executed.estimated_duration_s)),
+            day.executed.description && h('span', { class: 'm mono' }, day.executed.description),
+            execution ? scorePill(execution) : h('span', { class: 'pill' }, '已跑'),
+            h('span', { class: 'm' }, '手錶實際執行'));
+        }
         const snap = ctx.snapshots.get(day.snapshot_id);
         const pairs = (ctx.pairingsByDate.get(day.date) ?? []).filter((p) => p.activity_id);
         const confirmed = pairs.find((p) => p.status === 'confirmed');
         const pre = ctx.site.insights.some((i) => i.meta.kind === 'pre_run' && i.meta.date === day.date);
         const body = [
-          h('span', { class: 'd' }, `${day.date.slice(5).replace('-', '/')} 週${weekday(day.date)}`),
+          date,
           h('span', { class: 'w' }, snap.rest ? '休息' : snap.name),
           !snap.rest && h('span', { class: 'm' }, span(snap.estimated_duration_s)),
           !snap.rest && snap.detail?.description && h('span', { class: 'm mono' }, snap.detail.description),
@@ -228,7 +243,7 @@ function week(ctx, today) {
         return h('a', { class: cls, role: 'listitem', href: `#/plan/${day.date}` }, body);
       })
     ),
-    h('p', { class: 'note' }, 'Garmin Coach 每天凌晨重排，API 只回傳當週；過去的課要在當天存快照才留得住。每份快照都保留，點進去可以看歷次版本。')
+    h('p', { class: 'note' }, '本週一到週日。Garmin Coach 每天凌晨重排，API 只回傳今天起的課表；已經過去的日子，有從課表啟動的跑步就顯示手錶實際執行的課表，沒有就標「沒有擷取」。每份快照都保留，點進去可以看歷次版本。')
   );
 }
 

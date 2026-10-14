@@ -471,26 +471,49 @@ def workout_snapshots(snaps: Snapshots) -> list:
     return sorted(out, key=lambda s: (s["date"], s["captured_at"]))
 
 
-def normalize_plan(snaps: Snapshots, snapshots: list):
-    """The most recent Coach window as a week view; each day points at its workout snapshot."""
+def normalize_plan(snaps: Snapshots, snapshots: list, today=None, activities=(), details=None):
+    """This week, Monday to Sunday around `today`, as a week view.
+
+    Days in the latest Coach window point at its workout snapshot. Garmin drops days that have
+    passed, so an earlier day shows the workout the watch executed (from the FIT file) when a run
+    was started from it, else the last snapshot captured for that day, else nothing (unknown,
+    which is not the same as rest)."""
     windows = snaps.find("get_garmin_coach_workouts")
     if not windows:
         return None
     latest = windows[0]
     window = snaps.doc(latest["ref"])
     by_key = {(s["src"], s["date"]): s for s in snapshots}
+    in_window = {w["date"] for w in window.get("workouts", [])}
+    if today is None:
+        today = dt.date.fromisoformat(min(in_window)) if in_window else dt.date.today()
+    monday = today - dt.timedelta(days=today.weekday())
+    details = details or {}
     days = []
-    for w in window.get("workouts", []):
-        s = by_key[(latest["ref"], w["date"])]
-        history = [x["id"] for x in snapshots if x["date"] == w["date"]]
-        days.append({"date": w["date"], "snapshot_id": s["id"], "history": history,
-                     "uuids_seen": sorted({x["garmin_uuid"] for x in snapshots if x["date"] == w["date"] and x["garmin_uuid"]})})
+    for date in ((monday + dt.timedelta(days=i)).isoformat() for i in range(7)):
+        history = [x["id"] for x in snapshots if x["date"] == date]
+        day = {"date": date, "history": history,
+               "uuids_seen": sorted({x["garmin_uuid"] for x in snapshots if x["date"] == date and x["garmin_uuid"]})}
+        run = next((a for a in activities if a["date"] == date and a["kind"] == "run"
+                    and ((details.get(str(a["id"])) or {}).get("analysis") or {}).get("workout")), None)
+        if date in in_window:
+            day["snapshot_id"] = by_key[(latest["ref"], date)]["id"]
+        elif run:
+            w = details[str(run["id"])]["analysis"]["workout"]
+            day["executed"] = {"activity_id": run["id"], "name": w["name"], "description": w.get("description"),
+                               "estimated_duration_s": w.get("estimated_duration_s")}
+        elif history:
+            day["snapshot_id"] = history[-1]  # snapshots are sorted by capture time: the last one is the newest
+        else:
+            day["missing"] = True
+        days.append(day)
     plan = window["plans"][0] if window.get("plans") else {}
     return {
         "name": plan.get("name"),
         "classification": plan.get("classification"),
         "captured_at": latest["fetched_at"],
-        "days": sorted(days, key=lambda d: d["date"]),
+        "week_of": monday.isoformat(),
+        "days": days,
         "src": latest["ref"],
     }
 
@@ -1441,7 +1464,7 @@ def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
         "timezone": "Asia/Taipei",
         "dataset": {"kind": dataset, "label": DATASETS[dataset], "scenario": settings.get("scenario"),
                     "latest_capture": max(captured, key=parse_time) if captured else None},
-        "plan": normalize_plan(snaps, snapshots),
+        "plan": normalize_plan(snaps, snapshots, as_of.date(), activities, details),
         "workout_snapshots": snapshots,
         "pairings": pairings,
         "races": normalize_races(snaps),

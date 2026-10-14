@@ -59,7 +59,7 @@ function indexSite(site) {
     snapshots: new Map(site.workout_snapshots.map((s) => [s.id, s])),
     snapshotsByDate: byDate(site.workout_snapshots),
     pairingsByDate: byDate(site.pairings),
-    planDays: new Map((site.plan?.days ?? []).map((d) => [d.date, d])),
+    planDays: new Map((site.plan?.days ?? []).filter((d) => d.snapshot_id).map((d) => [d.date, d])),
   };
 }
 
