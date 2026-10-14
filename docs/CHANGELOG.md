@@ -1,5 +1,27 @@
 # 變更紀錄（CHANGELOG）
 
+## 2026-10-14（branch `feat/integration-1008`，老師 10/8 回饋：登入、天氣、分數＋推播、可讀性、長期維護）
+
+### 新增
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| 本機伺服器與「同步」頁：Garmin 網頁登入（MFA）、同步按鈕、LINE、AI 回顧 | `server.py`、`site/js/views/sync.js`、`site/js/api.js`、`scripts/run_server.sh` | 老師：終端機不能當介面、要有登入介面 | 真實帳號登入與同步；瀏覽器桌面與 375 px |
+| 同步：活動、天氣、原始 FIT（位置欄位刪除）、今天起的 Coach 課表與課表步驟 | `sync.py` | 取代在對話裡手動擷取；Coach 轉換照 garmin_mcp（MIT）移植，輸出格式相同 | 真實帳號：10/14–10/20 課表、6 堂課步驟；課表沒變不重存 |
+| 執行分數（版本 A 首頁卡、B 活動頁時間軸、C LINE 文字）＋ Garmin 自己的分數 | `build.py`、`rules.json`、`site/js/views/score.js` | 老師：頂部分數＋推播；可讀性 | `ExecutionScore` 測試；真實 6 堂課與 Garmin 對照 |
+| LINE 推播（Flex＋altText 給手錶）與唯讀的設定檢查 | `notify_line.py` | 跑完推到手機／手錶 | 手機實測收到；`LineCheck` 測試 |
+| Claude API 練後回顧＋「複製提示到你的 AI」；數字不在程式數值裡就不發布 | `ai.py` | AI 運用加分；不讓 AI 自己生數字 | `AIReview` 測試（未用真實金鑰） |
+| Day 2 展示流程表、逐字稿、deck04 | `presentation/day2-demo-runsheet.md`、`script-day2-7min.md` | 目標用戶現場操作 | PowerPoint 匯出 PDF 檢查 |
+
+### 修改
+
+| 項目 | 檔案 | 理由／影響 |
+|---|---|---|
+| 刪除露點分級規則（CL-ENV-01）；天氣只呈現氣溫、濕度、露點、風向風速 | `context_report.py`、`build.py` | 使用者決定不用分級 |
+| 執行分數 v2：沒跑到的時間算 0；有一圈超出或沒跑完最高 99；心率課不說「時快時慢」 | `build.py`、`rules.json` | 10/8 Tempo 只跑 23 分卻得 89%；10/12 有一圈超出卻 100% |
+| 天氣風速不再當 mph 換算（公制帳號本來就是 km/h） | `sync.py` | 10/8 風速從 18 更正為 11 km/h |
+| 原始回應存檔前刪除經緯度 | `sync.py` | 起點終點座標不留在本機檔案 |
+
 ## 2026-10-08（branch `feat/integration-1008`，情境提醒分成跑者提醒與系統說明）
 
 ### 修改

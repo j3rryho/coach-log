@@ -30,13 +30,16 @@
 | 身體組成頁圖形化（InBody 標準範圍、組成、誤差帶、時段） | 完成（10/6 深夜） | 標準範圍來自 get_scan，非醫療判斷 |
 | 目標賽事等速通過時間（首頁賽事卡，可展開） | 完成（10/6 16:30） | `races[].even_splits` 選用欄位，schema 仍是 3；簡報沒有更動 |
 | P1：行程衝突、本機 RPE／筆記、完整歷史快照檢視 | 未開始 | 歷史快照：課表頁已能看每一版 |
+| **10/14：本機伺服器與同步頁**（`server.py`、`sync.py`、`notify_line.py`、`ai.py`、`scripts/run_server.sh`） | 完成 | Garmin 網頁登入與同步、今天起的 Coach 課表、LINE 推播（手機已收到；手錶未收到，見下）、Claude API 回顧（**未用真實金鑰實測**） |
+| **10/14：執行分數 v2**（`rules.json`） | 完成 | 沒跑到的時間算 0、不完美最高 99；同時顯示 Garmin 的分數。10/8 Tempo 38%（Garmin 19%） |
+| **Day 2（10/15）展示材料** | 完成 | `presentation/day2-demo-runsheet.md`、`script-day2-7min.md`、根目錄 `coachlog-deck04-day2.pptx`／`.pdf`（17 頁，gitignored） |
 | 部署 | 受阻（需使用者決定） | 涉及對外公開與健康資料；不可自行部署 |
 
 ## 啟動與測試
 
 ```bash
 cd ~/Documents/Vibe-Coding/coach-log
-python3 -m unittest discover -s tests    # 68 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
+python3 -m unittest discover -s tests    # 100 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
 python3 build.py --dataset demo          # → site/data/demo/site.json（任何電腦都能跑）
 python3 build.py                         # → site/data/real/site.json（需要本機 data/real/）
 node serve.mjs 8123                      # http://localhost:8123 （真實）、http://localhost:8123/?data=demo （示範）
@@ -59,6 +62,11 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 - 瀏覽器（App 內建預覽，375 px 與桌面）：真實 11 個路由、示範 9 個路由沒有橫向溢出、沒有 console 錯誤；`data/real/site.json` 暫時移開時顯示「沒有真實資料」與「改看示範資料」；分頁方向鍵可切換。
 
 ## 已知問題與未驗證事項
+
+- **10/14 LINE 通知**：手機 LINE 收得到，Garmin 手錶沒收到；最可能是 Mac 版 LINE 的「登入電腦版時停用智慧手機版提醒功能」。同步頁有「檢查 LINE 設定（不傳訊息）」與手錶檢查清單。
+- **Claude API 回顧沒有用真實金鑰跑過**；會花使用者的錢，要他自己按或先問。
+- 執行分數是本站規則，和 Garmin 的分數不一定一樣（10/5 Sprint 本站 80、Garmin 100，因為本站跑太快也扣分）。
+- `presentation/script-day1-5min.md` 有使用者未提交的修改；第 111 行「只保存加密的登入憑證」不正確（憑證沒有加密，只限檔案權限），待他決定怎麼改。
 
 - **10/8 當天要重新擷取課表**：真實課表快照是 10/6 11:45。到 10/8 時 CL-DATA-01 會提醒過期、CL-PLAN-01 會停用；若 10/8 Tempo 的 UUID 又變了，課前解說會顯示「只適用於舊版本」。這是正確行為，展示時可以當例子說明。
 - 10/8 Tempo：步驟加總 59 分、Garmin 預估 56 分，差 3 分的原因未驗證。
@@ -86,7 +94,13 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 - 預覽：`~/Downloads/.claude/launch.json` 與 `~/Documents/Vibe-Coding/.claude/launch.json` 都有 `coach-log`（`node serve.mjs 8123`）與 `coach-log-slides`（8124）。
 - 簡報檢查：沒有 LibreOffice。PowerPoint 匯出要存到它的沙盒資料夾 `~/Library/Containers/com.microsoft.Powerpoint/Data/`。
 
-## 下一位 AI 最適合先做的 3 件事
+## 下一位 AI 最適合先做的 3 件事（10/14 更新）
+
+1. **10/15 展示前**：照 `presentation/day2-demo-runsheet.md` 的清單檢查；在同步頁按一次「同步 Garmin」抓當天課表。
+2. 解決手錶收不到 LINE 通知（先查 Mac 版 LINE 的提醒設定）。
+3. 展示後：雲端部署評估（多人、資料分開）、InBody 網頁登入、`profile.json`（個人數值的單一來源）。
+
+### 10/8 以前的待辦（已過期，留作紀錄）
 
 1. **10/8 早上（展示前）重新擷取當週 Coach 課表**（`get_garmin_coach_workouts` ＋ 新 UUID 的 `get_workout_by_id`），用 `scripts/add_snapshot.py` 登錄，`python3 build.py`；若 10/8 Tempo 的 UUID 變了，可補一份綁定新快照的課前解說（必須在跑步前寫）。
 2. **10/8 跑完 Tempo 後**：擷取活動與 FIT，確認配對變成 confirmed，再寫訓後回顧（綁定活動）。
