@@ -4,7 +4,7 @@ import { insightKindPill, layer, layerLegend, pairingDetail, sourceNote, taggedS
 import { insightTabs, sources } from './insight.js';
 import { lapChart } from './chart.js';
 import { scoreTimeline } from './score.js';
-import { get, post } from '../api.js';
+import { aiButtons } from './ai-actions.js';
 import { weatherText } from './common.js';
 
 const STEP_NAME = {
@@ -37,8 +37,7 @@ export function renderActivity(ctx, id) {
       stats(a),
       // the answer first (score, then what it means), the evidence after, the bookkeeping last
       detail.execution ? scoreTimeline(detail.execution) : null,
-      insight ? insightBlock(ctx, insight) : noInsight(a),
-      ctx.server && detail.execution ? aiActions(ctx, a) : null,
+      insight ? insightBlock(ctx, insight) : noInsight(ctx, a, detail),
       insight || analysis?.workout ? layerLegend(['raw', 'calc', 'ai', 'personal']) : null,
       planVsActual(ctx, a, detail),
       analysis?.laps?.length ? lapsBlock(ctx, detail, insight) : null,
@@ -53,40 +52,6 @@ export function renderActivity(ctx, id) {
         )
     ),
   };
-}
-
-/** server.py only: write a review with the site's Claude API key, or copy the prompt to your own AI. */
-function aiActions(ctx, a) {
-  const out = h('p', { class: 'note', role: 'status', 'aria-live': 'polite' });
-  const generate = h('button', { class: 'chip primary', type: 'button', onclick: async () => {
-    generate.disabled = true;
-    out.textContent = 'Claude 撰寫中…（程式會核對每個數字與引用）';
-    try {
-      await post('api/ai/review', { activity_id: a.id });
-      out.textContent = '已發布，重新載入中…';
-      setTimeout(() => location.reload(), 800);
-    } catch (err) {
-      out.textContent = err.message;
-      generate.disabled = false;
-    }
-  } }, '產生 AI 回顧（Claude API）');
-  const copy = h('button', { class: 'chip', type: 'button', onclick: async () => {
-    try {
-      const { prompt } = await get(`api/ai/prompt?activity_id=${a.id}`);
-      await navigator.clipboard.writeText(prompt);
-      out.textContent = '已複製。貼到你自己的 Claude、ChatGPT 或 Gemini 即可；那邊的回答不會經過程式核對。';
-    } catch (err) {
-      out.textContent = `無法複製：${err.message}`;
-    }
-  } }, '複製提示到你的 AI');
-  return taggedSection(
-    'AI 回顧',
-    ['ai'],
-    h('div', { class: 'card' },
-      h('p', { style: 'margin-top:0' }, 'AI 只拿到上面程式算好的數字。用網站的 Claude API 產生時，每個數字和引用都會再核對一次，不一致就不發布。'),
-      h('div', { class: 'chips' }, ctx.server.ai.configured && generate, copy),
-      out)
-  );
 }
 
 function back() {
@@ -359,16 +324,22 @@ function insightBlock(ctx, insight) {
   );
 }
 
-function noInsight(a) {
+function noInsight(ctx, a, detail) {
   if (a.kind !== 'run') return null;
+  const canWrite = ctx.server && detail.execution;
   return taggedSection(
     'AI 解說',
     ['ai'],
     h(
       'div',
       { class: 'card' },
-      h('p', { style: 'margin:0' }, '這筆活動還沒有 AI 解說。'),
-      h('p', { class: 'note' }, '解說是在本機用 Claude Code ＋ Garmin MCP 產生、經 build.py 比對後才會出現在這裡；流程見專案的 README。')
+      h('p', { style: 'margin:0' }, '這筆跑步還沒有 AI 解說。'),
+      canWrite
+        ? [h('p', { class: 'note' }, '按下面的按鈕，Claude 會根據上面程式算好的數字寫一份練後解說；每個數字和引用都會再核對一次，不一致就不發布。'),
+            aiButtons(ctx, { endpoint: 'api/ai/review', body: { activity_id: a.id }, promptQuery: `activity_id=${a.id}` })]
+        : h('p', { class: 'note' }, detail.execution
+            ? '在本機版網站（server.py）可以按按鈕請 Claude 寫一份；示範網站沒有這個功能。'
+            : '這次不是從手錶課表啟動，沒有執行分數可以解說。')
     )
   );
 }

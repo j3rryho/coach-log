@@ -299,6 +299,13 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
+/* the page container gets focus on every route change (for screen readers); a ring around the
+   whole page is noise, and the sticky header cuts its top edge off */
+main[tabindex="-1"]:focus,
+main[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* ── Home: hero row ──────────────────────────────────────────────────── */
 
 .hero {

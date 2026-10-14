@@ -157,11 +157,10 @@ def check_numbers(review: dict, items: list) -> list:
     return sorted({n for t in texts for n in NUMBER.findall(t) if n not in allowed})
 
 
-def generate(site: dict, activity_id, insights_dir: Path) -> Path:
-    """Ask Claude for the review, check it, and save it as an insight file for build.py."""
+def _ask(system: str, prompt: str):
+    """One structured-output call; returns (parsed answer, model that answered)."""
     import anthropic
 
-    items = evidence_items(site, activity_id)
     client = anthropic.Anthropic()
     try:
         # the server-side refusal fallback is an Opus 5 / Fable 5 feature; other models just report a refusal
@@ -171,8 +170,8 @@ def generate(site: dict, activity_id, insights_dir: Path) -> Path:
             max_tokens=16000,
             **fallback,
             output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
-            system=SYSTEM,
-            messages=[{"role": "user", "content": prompt_text(site, activity_id)}],
+            system=system,
+            messages=[{"role": "user", "content": prompt}],
         )
     except anthropic.AuthenticationError:
         raise AIError("Claude API 金鑰無效或沒有設定") from None
@@ -185,30 +184,45 @@ def generate(site: dict, activity_id, insights_dir: Path) -> Path:
     except anthropic.APIConnectionError:
         raise AIError("連不到 Claude API") from None
     if response.stop_reason == "refusal":
-        raise AIError("模型拒絕產生這份回顧")
+        raise AIError("模型拒絕產生這份解說")
     if response.stop_reason == "max_tokens":
-        raise AIError("回顧太長被截斷，請再試一次")
+        raise AIError("解說太長被截斷，請再試一次")
     text = next((b.text for b in response.content if b.type == "text"), None)
-    insight = insight_from_review(site, activity_id, json.loads(text), items, response.model)
+    return json.loads(text), response.model
+
+
+def _save(insight: dict, insights_dir: Path) -> Path:
     insights_dir.mkdir(parents=True, exist_ok=True)
     path = insights_dir / f"{insight['id']}.json"
     path.write_text(json.dumps(insight, ensure_ascii=False, indent=2) + "\n")
     return path
 
 
-def insight_from_review(site: dict, activity_id, review: dict, items: list, model: str) -> dict:
-    """Check the model's answer against the listed values and turn it into an insight file."""
+def generate(site: dict, activity_id, insights_dir: Path) -> Path:
+    """Ask Claude for the review, check it, and save it as an insight file for build.py."""
+    items = evidence_items(site, activity_id)
+    review, model = _ask(SYSTEM, prompt_text(site, activity_id))
+    return _save(insight_from_review(site, activity_id, review, items, model), insights_dir)
+
+
+def _check(review: dict, items: list) -> list:
+    """Every cited id must be listed, every claim must cite something, every number must be a listed value."""
     ids = {e["id"] for e in items}
     for claim in review["points"] + review["next"]:
         unknown = [c for c in claim["evidence"] if c not in ids]
         if unknown:
-            raise AIError(f"回顧引用了不存在的數值：{unknown}")
+            raise AIError(f"解說引用了不存在的數值：{unknown}")
         if not claim["evidence"]:
             raise AIError(f"這句沒有附依據：{claim['text']}")
     stray = check_numbers(review, items)
     if stray:
-        raise AIError(f"回顧裡有程式沒有算出的數字（{'、'.join(stray)}），沒有發布")
-    cited = sorted({c for claim in review["points"] + review["next"] for c in claim["evidence"]})
+        raise AIError(f"解說裡有程式沒有算出的數字（{'、'.join(stray)}），沒有發布")
+    return sorted({c for claim in review["points"] + review["next"] for c in claim["evidence"]})
+
+
+def insight_from_review(site: dict, activity_id, review: dict, items: list, model: str) -> dict:
+    """Check the model's answer against the listed values and turn it into an insight file."""
+    cited = _check(review, items)
     activity = next(a for a in site["activities"] if str(a["id"]) == str(activity_id))
     return {
         "id": f"ai-{activity['date']}-{activity_id}",
@@ -221,3 +235,147 @@ def insight_from_review(site: dict, activity_id, review: dict, items: list, mode
         "review": {"metrics": [], "points": review["points"], "next": review["next"]},
         "evidence": [{k: v for k, v in e.items() if k != "shown"} for e in items],
     }
+
+
+# ── Pre-run briefing for a Garmin Coach workout (the plan page's button) ──
+
+SYSTEM_PRE = """你是跑步訓練紀錄網站 Coach Log 的解說員，用台灣正體中文，在跑步前替跑者解說一堂 Garmin Coach 課表。
+
+規則：
+- 只能使用使用者訊息裡列出的數值；每個數字都必須照列出的格式寫，不能自己換算、加總、四捨五入或推估新的數字。
+- 不要寫步驟編號（例如「第 1 步」），用熱身、主課、休息、緩和稱呼各段。
+- 每一句都要在 evidence 欄位列出它用到的數值 id。
+- 說明每一段怎麼跑（熱身、主課、恢復或休息、緩和）以及要注意什麼；配速或心率目標是一個範圍，落在範圍內比追快端重要。
+- 說到這堂課的目的時，要寫明是推論（例如「可能的目的（AI 推論）」）；Garmin 不公開排課理由，不要說成 Garmin 的意思。
+- 沒有天氣預報資料，不判斷當天熱不熱；不做醫療判斷；不建議修改 Garmin Coach 的課表。
+- 語氣像教練的課前叮嚀：summary 一到兩句說這堂課在做什麼；points 二到四點說怎麼跑、注意什麼；next 零到兩點說跑完可以看什麼。"""
+
+STEP_WORD = {"warmup": "熱身", "cooldown": "緩和", "interval": "主課", "active": "主課", "recovery": "恢復", "rest": "休息"}
+
+
+def _duration_words(seconds) -> str:
+    seconds = float(seconds)
+    if seconds < 60:
+        return f"{seconds:g} 秒"
+    minutes = seconds / 60
+    return f"{minutes:g} 分" if minutes == int(minutes) else f"{int(seconds // 60)} 分 {int(seconds % 60)} 秒"
+
+
+def _pace_words(mps) -> str:
+    return _pace(1000 / mps)
+
+
+def evidence_items_pre(site: dict, snapshot_id: str, data_dir: Path) -> tuple:
+    """(snapshot, values read from its Garmin files, step outline). Values carry the file and path build.py re-reads."""
+    import build
+
+    snap = next((s for s in site["workout_snapshots"] if s["id"] == snapshot_id), None)
+    if snap is None:
+        raise AIError("找不到這份課表快照")
+    if snap["rest"] or not snap["detail"]:
+        raise AIError("這天是休息日或快照沒有步驟明細，沒有可以解說的課表")
+    snaps = build.Snapshots(data_dir / "raw")
+    window_ref, detail_ref, date = snap["src"], snap["detail"]["src"], snap["date"]
+    docs = {window_ref: snaps.doc(window_ref), detail_ref: snaps.doc(detail_ref)}
+    items, outline = [], []
+
+    def add(eid, label, ref, path, shown=None):
+        try:
+            value = build.resolve(docs[ref], path)
+        except (KeyError, IndexError, TypeError):
+            return None
+        if value is None or value == "":
+            return None
+        items.append({"id": eid, "kind": "garmin", "label": label, "snapshot": ref, "path": path, "value": value,
+                      "shown": shown(value) if shown else str(value)})
+        return value
+
+    add("ws_name", "課表名稱", window_ref, f"workouts[date={date}].name")
+    add("ws_type", "Garmin 排課代碼", window_ref, f"workouts[date={date}].workout_type")
+    add("ws_est", "Garmin 預估時間", window_ref, f"workouts[date={date}].estimated_duration_seconds", _duration_words)
+    add("d_desc", "Coach 課表摘要", detail_ref, "description")
+    add("d_te_label", "預估主要效益", detail_ref, "training_effect_label")
+    add("d_te", "預估訓練效果", detail_ref, "estimated_training_effect")
+    main = snap["detail"].get("main_label") or "主課"
+    counter = iter(range(1, 100))
+
+    def walk(steps, base):
+        for i, step in enumerate(steps):
+            path = f"{base}[{i}]"
+            if step.get("type") == "repeat":
+                n = next(counter)
+                count = add(f"r{n}_count", f"第 {n} 組重複次數", detail_ref, f"{path}.repeat_count")
+                outline.append(f"重複 {count} 次（r{n}_count）：")
+                walk(step.get("steps", []), f"{path}.steps")
+                outline.append("（重複結束）")
+                continue
+            n = next(counter)
+            word = main if step.get("type") in ("interval", "active") else STEP_WORD.get(step.get("type"), step.get("type"))
+            ids = []
+            if step.get("end_condition") == "time":
+                ids.append(add(f"s{n}_time", f"第 {n} 步 {word} 時間", detail_ref, f"{path}.end_condition_value", _duration_words) and f"s{n}_time")
+            elif step.get("end_condition") == "distance":
+                ids.append(add(f"s{n}_dist", f"第 {n} 步 {word} 距離", detail_ref, f"{path}.end_condition_value", lambda v: f"{v:g} m") and f"s{n}_dist")
+            if step.get("target_type") == "pace.zone":
+                # Coach sends m/s and its "low" is the faster end
+                ids.append(add(f"s{n}_fast", f"第 {n} 步 {word} 目標快端", detail_ref, f"{path}.target_value_low", _pace_words) and f"s{n}_fast")
+                ids.append(add(f"s{n}_slow", f"第 {n} 步 {word} 目標慢端", detail_ref, f"{path}.target_value_high", _pace_words) and f"s{n}_slow")
+            elif step.get("target_type") == "heart.rate.zone":
+                ids.append(add(f"s{n}_hr_low", f"第 {n} 步 {word} 目標心率下限", detail_ref, f"{path}.target_value_low") and f"s{n}_hr_low")
+                ids.append(add(f"s{n}_hr_high", f"第 {n} 步 {word} 目標心率上限", detail_ref, f"{path}.target_value_high") and f"s{n}_hr_high")
+            outline.append(f"第 {n} 步 {word}（{'、'.join(i for i in ids if i) or '沒有時間或目標'}）")
+
+    detail_doc = docs[detail_ref]
+    for si, seg in enumerate(detail_doc.get("segments", [])):
+        walk(seg.get("steps", []), f"segments[{si}].steps")
+    return snap, items, outline
+
+
+def prompt_text_pre(site: dict, snapshot_id: str, data_dir: Path) -> str:
+    snap, items, outline = evidence_items_pre(site, snapshot_id, data_dir)
+    lines = [f"- {e['id']}：{e['label']} = {e['shown']}" for e in items]
+    return (
+        f"這是 {snap['date']} 的 Garmin Coach 課表：{snap['name']}（還沒跑或剛擷取）。\n"
+        "步驟順序：\n" + "\n".join(outline) + "\n\n"
+        "可以使用的數值（只能用這些，並照這個格式寫）：\n" + "\n".join(lines) + "\n\n"
+        "請寫課前解說：summary 一到兩句；points 二到四點怎麼跑與注意事項；next 零到兩點跑完可以看什麼。每點附上用到的數值 id。"
+    )
+
+
+def briefing_kind(site: dict, snap: dict, now: dt.datetime) -> str:
+    """pre_run while no run that day has started yet; afterwards the same text can only be retrospective."""
+    started = {str(a["id"]): a.get("start_local") for a in site["activities"]}
+    for p in site["pairings"]:
+        if p["date"] == snap["date"] and p.get("activity_id") and started.get(str(p["activity_id"])):
+            start = dt.datetime.fromisoformat(started[str(p["activity_id"])]).replace(tzinfo=TZ)
+            if start <= now:
+                return "retrospective"
+    return "pre_run"
+
+
+def insight_from_pre(site: dict, snapshot_id: str, review: dict, items: list, model: str, now=None) -> dict:
+    cited = _check(review, items)
+    snap = next(s for s in site["workout_snapshots"] if s["id"] == snapshot_id)
+    now = now or dt.datetime.now(TZ)
+    kind = briefing_kind(site, snap, now)
+    uuid = (snap.get("garmin_uuid") or "nouuid").replace("-", "")[:8]
+    return {
+        "id": f"ai-pre-{snap['date']}-{uuid}",
+        "language": "zh-TW",
+        "schema": 3,
+        "subject": {"type": "workout_snapshot", "snapshot_id": snapshot_id},
+        "kind": kind,
+        "generated": {"by": f"Claude API ({model})", "at": now.isoformat(timespec="minutes"),
+                      "method": "網頁「課前 AI 解說」按鈕呼叫 Claude API；模型只拿到這份 Coach 課表快照裡的數值，數字與引用由程式核對後才發布。",
+                      "note": f"根據 {snap['captured_at'][5:16].replace('T', ' ')} 擷取的課表；Coach 每天會重排，跑步當天課表若改了，這份解說只適用於舊版本。"},
+        "data_as_of": snap["captured_at"],
+        "summary": {"text": review["summary"], "evidence": cited or [items[0]["id"]]},
+        "briefing": {"points": review["points"] + review["next"]},
+        "evidence": [{k: v for k, v in e.items() if k != "shown"} for e in items],
+    }
+
+
+def generate_pre(site: dict, snapshot_id: str, data_dir: Path) -> Path:
+    snap, items, _ = evidence_items_pre(site, snapshot_id, data_dir)
+    review, model = _ask(SYSTEM_PRE, prompt_text_pre(site, snapshot_id, data_dir))
+    return _save(insight_from_pre(site, snapshot_id, review, items, model), data_dir / "insights")

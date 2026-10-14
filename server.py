@@ -13,6 +13,7 @@ Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 
     POST /api/line/test       send the latest scored run to LINE
     POST /api/line/broadcast  send it to every friend of the bot (demo: the room adds the bot first)
     POST /api/ai/review       {activity_id} → Claude API review, checked and saved, then rebuild
+    POST /api/ai/preview      {snapshot_id} → Claude API pre-run briefing for a Coach workout, same checks
     GET  /api/ai/prompt?activity_id=…  the same prompt as text, for your own AI subscription
     POST /webhook/line        LINE events (signature-checked): remembers who added the bot
 
@@ -138,9 +139,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(400, {"error": "沒有設定 LINE_CHANNEL_ACCESS_TOKEN"})
             return self.reply(200, notify_line.check(DATA))
         if url.path == "/api/ai/prompt":
-            aid = (parse_qs(url.query).get("activity_id") or [""])[0]
+            query = parse_qs(url.query)
+            aid = (query.get("activity_id") or [""])[0]
+            sid = (query.get("snapshot_id") or [""])[0]
             try:
                 site = json.loads(build.default_out("real").read_text())
+                if sid:
+                    return self.reply(200, {"prompt": ai.prompt_text_pre(site, sid, DATA)})
                 return self.reply(200, {"prompt": ai.prompt_text(site, aid)})
             except (ai.AIError, StopIteration, KeyError) as e:
                 return self.reply(400, {"error": str(e) or "找不到這筆活動"})
@@ -184,6 +189,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(200, {"sent": how})
             if path == "/api/ai/review":
                 return self.ai_review(self.json_body().get("activity_id"))
+            if path == "/api/ai/preview":
+                return self.ai_preview(self.json_body().get("snapshot_id"))
         except (sync.SyncError, notify_line.LineError, ai.AIError, build.BuildError) as e:
             return self.reply(400, {"error": str(e)})
         except Exception as e:  # unexpected: log the traceback here, show a short message on the page
@@ -231,6 +238,21 @@ class Handler(SimpleHTTPRequestHandler):
                 rebuild()
             except build.BuildError:
                 path.unlink()  # the review did not pass build.py's checks: do not keep it
+                rebuild()
+                raise
+        return self.reply(200, {"saved": path.name})
+
+    def ai_preview(self, snapshot_id):
+        """Pre-run briefing for a Coach workout snapshot; dropped again if build.py rejects it."""
+        if not ai.configured():
+            return self.reply(400, {"error": "沒有設定 Claude API 金鑰（ANTHROPIC_API_KEY）；可以改用「複製提示到你的 AI」"})
+        with LOCK:
+            site = json.loads(build.default_out("real").read_text())
+            path = ai.generate_pre(site, snapshot_id, DATA)
+            try:
+                rebuild()
+            except build.BuildError:
+                path.unlink()
                 rebuild()
                 raise
         return self.reply(200, {"saved": path.name})

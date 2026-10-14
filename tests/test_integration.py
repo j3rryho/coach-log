@@ -683,6 +683,57 @@ class AIReview(unittest.TestCase):
             ai.insight_from_review(self.site, self.aid, bare, self.items, "m")
 
 
+class AIPreRun(unittest.TestCase):
+    """The plan page's pre-run briefing (offline: no API call)."""
+
+    def snapshot(self, site):
+        today = site["as_of"][:10]
+        return next(w for w in site["workout_snapshots"] if w["detail"] and not w["rest"] and w["date"] >= today
+                    and w["src"] == site["plan"]["src"])
+
+    def answer(self, items, text):
+        first = items[0]["id"]
+        return {"summary": "今天的課表。", "points": [{"text": text, "evidence": [first]}], "next": []}
+
+    def test_briefing_cites_the_snapshot_and_passes_the_build(self):
+        with TempDemo() as d:
+            site = d.build()
+            snap = self.snapshot(site)
+            _, items, outline = ai.evidence_items_pre(site, snap["id"], d.dir)
+            self.assertTrue(any(e["id"] == "ws_name" for e in items))
+            self.assertTrue(outline)
+            self.assertIn("可以使用的數值", ai.prompt_text_pre(site, snap["id"], d.dir))
+            now = dt.datetime.fromisoformat(site["as_of"])
+            insight = ai.insight_from_pre(site, snap["id"], self.answer(items, f"課表名稱是 {items[0]['shown']}。"), items, "test-model", now)
+            self.assertEqual(insight["kind"], "pre_run")
+            d.write_insight(f"{insight['id']}.json", insight)
+            built = d.build()
+        saved = next(i for i in built["insights"] if i["id"] == insight["id"])
+        self.assertEqual((saved["meta"]["kind"], saved["meta"]["subject"]["snapshot_id"]), ("pre_run", snap["id"]))
+
+    def test_after_the_run_it_is_only_retrospective(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        paired = next(p for p in site["pairings"] if p.get("activity_id") and p.get("snapshot_id"))
+        snap = next(w for w in site["workout_snapshots"] if w["id"] == paired["snapshot_id"])
+        late = dt.datetime(2030, 1, 1, tzinfo=ai.TZ)
+        self.assertEqual(ai.briefing_kind(site, snap, late), "retrospective")
+
+    def test_a_number_not_in_the_snapshot_is_rejected(self):
+        with TempDemo() as d:
+            site = d.build()
+            snap = self.snapshot(site)
+            _, items, _ = ai.evidence_items_pre(site, snap["id"], d.dir)
+            with self.assertRaises(ai.AIError):
+                ai.insight_from_pre(site, snap["id"], self.answer(items, "總共要跑 987 分鐘。"), items, "m")
+
+    def test_rest_days_have_nothing_to_explain(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        rest = next((w for w in site["workout_snapshots"] if w["rest"]), None)
+        if rest:
+            with self.assertRaises(ai.AIError):
+                ai.evidence_items_pre(site, rest["id"], DEMO)
+
+
 class SyncConverters(unittest.TestCase):
     """python-garminconnect replies → the shape build.py reads (synthetic replies, no network)."""
 

@@ -2,6 +2,7 @@ import { h } from '../dom.js';
 import { dayLabel, garminLabel, km, span, stamp, timeOfDay } from '../format.js';
 import { insightKindPill, layerLegend, pairingDetail, planBar, planSentence, section, sourceNote, stepList, taggedSection } from './common.js';
 import { snapshotInsightBlock } from './insight.js';
+import { aiButtons } from './ai-actions.js';
 
 /** One Coach day: the latest (or a chosen) workout snapshot, its briefing, pairing and history. */
 export function renderPlanDay(ctx, date, snapshotId) {
@@ -102,12 +103,19 @@ function briefingBlock(ctx, snap, bound, activityInsights, date) {
   }
   if (!children.length) {
     const past = date < ctx.today;
+    const canWrite = ctx.server && snap.detail && !snap.rest;
     const reason = !snap.detail
       ? '這份快照沒有步驟明細，無法產生。'
-      : past
-        ? '這堂課跑步前沒有產生解說；事後補寫只能算回溯解說，不會標成課前。'
-        : '尚未產生。正式流程是在跑步當天重新擷取課表，再用本機 Claude Code ＋ Garmin MCP 撰寫，經 build.py 核對後發布。';
-    children.push(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, '這堂課還沒有課前 AI 解說。'), h('p', { class: 'note' }, reason)));
+      : canWrite
+        ? (past
+            ? '這堂課已經過去：現在產生的會標成「回溯」，不是課前預測。'
+            : '按下面的按鈕，Claude 會根據這份 Coach 課表快照寫課前解說；每個數字都要和快照一致才會發布。')
+        : past
+          ? '這堂課跑步前沒有產生解說；事後補寫只能算回溯解說，不會標成課前。'
+          : '在本機版網站（server.py）可以按按鈕請 Claude 寫一份；示範網站沒有這個功能。';
+    children.push(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, '這堂課還沒有課前 AI 解說。'), h('p', { class: 'note' }, reason),
+      canWrite && aiButtons(ctx, { endpoint: 'api/ai/preview', body: { snapshot_id: snap.id }, promptQuery: `snapshot_id=${encodeURIComponent(snap.id)}`,
+        label: past ? '產生回溯解說（Claude API）' : '產生課前 AI 解說（Claude API）' })));
   }
   return section('課前 AI 解說', ...children);
 }
