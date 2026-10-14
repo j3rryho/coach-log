@@ -130,7 +130,7 @@ function syncBlock(server) {
       const sent = (r.notified ?? []).filter((n) => n.sent).length;
       const failed = (r.notified ?? []).find((n) => n.error);
       out.textContent = `完成：${r.activities} 筆活動、${r.runs} 筆跑步，新增 ${r.new_runs.length} 筆跑步的詳細資料；${coachText(r.coach)}` +
-        (sent ? `；LINE 已送出 ${sent} 則` : '') + (failed ? `；LINE 失敗：${failed.error}` : '') + '。重新載入中…';
+        (sent ? `；LINE 已送出 ${sent} 則` : '') + (failed ? `；LINE 失敗：${failed.error}` : '') + aiText(r.ai) + '。重新載入中…';
       setTimeout(() => location.reload(), 1200);
     } catch (err) {
       out.textContent = err.message;
@@ -151,6 +151,14 @@ function syncBlock(server) {
       out
     )
   );
+}
+
+/** 「；AI 解說產生 2 份」, plus the first failure if any. */
+function aiText(list) {
+  if (!list?.length) return '';
+  const ok = list.filter((x) => x.saved).length;
+  const bad = list.find((x) => x.error);
+  return `；AI 解說產生 ${ok} 份` + (bad ? `（有 ${list.length - ok} 份沒有發布：${bad.error}）` : '');
 }
 
 /** Opt-in: the server syncs every 15 minutes while it runs, and LINE goes out without anyone pressing a button. */
@@ -266,6 +274,24 @@ function watchChecklist() {
   );
 }
 
+/** Opt-in (it spends API credit): after each sync, write the missing pre-run and post-run briefings. */
+function autoAi(server) {
+  const out = h('span', { class: 'note', role: 'status', 'aria-live': 'polite' });
+  const box = h('input', { type: 'checkbox', checked: Boolean(server.auto_ai?.enabled), onchange: async () => {
+    try {
+      const r = await post('api/ai/auto', { enabled: box.checked });
+      out.textContent = r.auto_ai.enabled ? '已開啟。' : '已關閉。';
+    } catch (err) {
+      out.textContent = err.message;
+      box.checked = !box.checked;
+    }
+  } });
+  return h('div', { class: 'auto-sync' },
+    h('label', {}, box, ' AI 自動解說：每次同步後，今天、明天的課自動寫課前解說；跑完的課自動寫練後解說（每份約台幣 1 元）'),
+    ' ', out,
+    h('p', { class: 'note' }, '已經有解說的不會重複產生；Coach 改了課表才會替新版本再寫一份。'));
+}
+
 function aiBlock(server) {
   const out = h('div', { role: 'status', 'aria-live': 'polite' });
   const status = h('p', { style: 'margin-top:0' });
@@ -302,6 +328,7 @@ function aiBlock(server) {
       'div',
       { class: 'card' },
       status,
+      server.ai.configured && autoAi(server),
       h('div', { class: 'chips' }, check),
       h('p', { class: 'note' }, '更換金鑰：到 Claude Console 的 API Keys 建立一把，貼在下面。會先驗證，通過才存進這台電腦的 .env.local（不進 git），網頁之後只顯示末四碼。'),
       form,

@@ -417,3 +417,29 @@ def generate_pre(site: dict, snapshot_id: str, data_dir: Path) -> Path:
     snap, items, _ = evidence_items_pre(site, snapshot_id, data_dir)
     review, model = _ask(SYSTEM_PRE, prompt_text_pre(site, snapshot_id, data_dir))
     return _save(insight_from_pre(site, snapshot_id, review, items, model), data_dir / "insights")
+
+
+# ── Automatic briefings after a sync (the sync page's 「AI 自動解說」 switch) ──
+
+def todo(site: dict, new_runs, today: str) -> tuple:
+    """(runs that need a post-run review, Coach snapshots that need a pre-run briefing) after a sync.
+
+    Reviews: new runs with an execution score and no insight yet. Briefings: today's and tomorrow's
+    Coach workouts that have steps, no briefing for that version (date + UUID) yet, and no run yet."""
+    reviewed = {str(a["id"]) for a in site["activities"] if a.get("insight")}
+    runs = [aid for aid in new_runs
+            if (site["details"].get(str(aid)) or {}).get("execution") and str(aid) not in reviewed]
+    tomorrow = (dt.date.fromisoformat(today) + dt.timedelta(days=1)).isoformat()
+    briefed = {(i["meta"].get("date"), i["meta"].get("garmin_uuid")) for i in site["insights"]
+               if i["meta"]["subject"]["type"] == "workout_snapshot"}
+    ran = {p["date"] for p in site["pairings"] if p.get("activity_id")}
+    by_id = {w["id"]: w for w in site["workout_snapshots"]}
+    snapshots = []
+    for day in (site.get("plan") or {}).get("days", []):
+        w = by_id.get(day.get("snapshot_id"))
+        if not w or w["date"] not in (today, tomorrow) or w["rest"] or not w["detail"]:
+            continue
+        if (w["date"], w["garmin_uuid"]) in briefed or w["date"] in ran:
+            continue
+        snapshots.append(w["id"])
+    return runs, snapshots

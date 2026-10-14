@@ -727,6 +727,23 @@ class AIPreRun(unittest.TestCase):
             with self.assertRaises(ai.AIError):
                 ai.insight_from_pre(site, snap["id"], self.answer(items, "總共要跑 987 分鐘。"), items, "m")
 
+    def test_after_a_sync_only_the_missing_briefings_are_written(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        today = site["as_of"][:10]
+        scored = [k for k, d in site["details"].items() if d.get("execution")]
+        reviewed = {str(a["id"]) for a in site["activities"] if a.get("insight")}
+        runs, snapshots = ai.todo(site, [int(k) for k in scored], today)
+        self.assertEqual({str(r) for r in runs}, set(scored) - reviewed)
+        by_id = {w["id"]: w for w in site["workout_snapshots"]}
+        tomorrow = (dt.date.fromisoformat(today) + dt.timedelta(days=1)).isoformat()
+        briefed = {(i["meta"].get("date"), i["meta"].get("garmin_uuid")) for i in site["insights"] if i["meta"]["subject"]["type"] == "workout_snapshot"}
+        for sid in snapshots:
+            w = by_id[sid]
+            self.assertIn(w["date"], (today, tomorrow))
+            self.assertFalse(w["rest"])
+            self.assertNotIn((w["date"], w["garmin_uuid"]), briefed)
+        self.assertEqual(ai.todo(site, [], "2031-01-01"), ([], []))
+
     def test_rest_days_have_nothing_to_explain(self):
         site = build.build(DEMO, "demo", log=QUIET)
         rest = next((w for w in site["workout_snapshots"] if w["rest"]), None)

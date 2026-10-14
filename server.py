@@ -11,6 +11,7 @@ Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 
     POST /api/sync            fetch new Garmin data → rebuild → LINE message for each new scored run
     GET  /api/ai/check        Claude API key: format checks + one free call (models list)
     POST /api/ai/key          {key} → checked, then saved to .env.local (never shown again)
+    POST /api/ai/auto         {enabled} → after each sync, write the missing pre-run / post-run briefings
     POST /api/sync/auto       {enabled} → sync every 15 minutes while the server runs; LINE goes out on its own
     GET  /api/line/check      read-only LINE checks: token, bot, whether each recipient is a friend, quota
     POST /api/line/test       send the latest scored run to LINE
@@ -106,13 +107,43 @@ def remember_line(sent: list, why: str) -> None:
     save_state(state)
 
 
+def _publish(make) -> dict:
+    """Write one AI insight, rebuild, and drop it again if build.py rejects it."""
+    try:
+        path = make()
+    except (ai.AIError, Exception) as e:  # one failed briefing must not stop the sync or LINE
+        return {"error": str(e)}
+    try:
+        rebuild()
+    except build.BuildError as e:
+        path.unlink()
+        rebuild()
+        return {"error": str(e)}
+    return {"saved": path.name}
+
+
+def auto_ai(site: dict, new_runs) -> list:
+    """With 「AI 自動解說」 on: pre-run briefings for today/tomorrow, post-run reviews for new runs."""
+    if not (ai.configured() and (load_state().get("auto_ai") or {}).get("enabled")):
+        return []
+    runs, snapshots = ai.todo(site, new_runs, sync.now_local().date().isoformat())
+    done = []
+    for sid in snapshots:
+        done.append({"snapshot_id": sid, **_publish(lambda: ai.generate_pre(site, sid, DATA))})
+    for aid in runs:
+        done.append({"activity_id": aid, **_publish(lambda: ai.generate(site, aid, DATA / "insights"))})
+    return done
+
+
 def run_sync(why: str) -> dict:
-    """Fetch from Garmin, rebuild, push LINE for new scored runs. The caller holds LOCK."""
+    """Fetch from Garmin, rebuild, push LINE for new scored runs, then the automatic AI briefings
+    (after LINE, so the notification is not held up). The caller holds LOCK."""
     result = sync.sync(SESSION, DATA, log=lambda line: sys.stderr.write(line + "\n"))
     site = rebuild()
     result["notified"] = notify(site, result["new_runs"])
     result["trigger"] = why
     remember_line(result["notified"], f"{why}後通知")
+    result["ai"] = auto_ai(site, result["new_runs"])
     state = load_state()
     state["last_sync"] = result
     save_state(state)
@@ -216,6 +247,11 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(200, {"status": "ok"})
             if path == "/api/sync":
                 return self.sync()
+            if path == "/api/ai/auto":
+                state = load_state()
+                state.setdefault("auto_ai", {})["enabled"] = bool(self.json_body().get("enabled"))
+                save_state(state)
+                return self.reply(200, {"auto_ai": state["auto_ai"]})
             if path == "/api/sync/auto":
                 state = load_state()
                 state.setdefault("auto_sync", {}).update(enabled=bool(self.json_body().get("enabled")), minutes=AUTO_MINUTES)
@@ -272,6 +308,7 @@ class Handler(SimpleHTTPRequestHandler):
             "last_sync": load_state().get("last_sync"),
             "last_line": load_state().get("last_line"),
             "auto_sync": {**(load_state().get("auto_sync") or {}), "minutes": AUTO_MINUTES},
+            "auto_ai": load_state().get("auto_ai") or {},
         }
 
     def sync(self):
