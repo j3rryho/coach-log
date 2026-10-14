@@ -85,7 +85,7 @@ scripts/run_server.sh                                                     # http
 python3 -m unittest discover -s tests
 ```
 
-100 項測試（`tests/test_build.py` 17 項、`tests/test_integration.py` 83 項；不連網，Garmin 與 LINE 用替身）：執行分數（含沒跑完、只有一圈超出）、同步轉換（天氣單位、Coach 課表、經緯度移除、重轉）、LINE 訊息與檢查、AI 回顧的數字核對、建置、目標賽事等速通過時間、逐步對照、竄改偵測、課表快照與 UUID 變更、配對狀態、課前解說的時間檢查、缺值與未知類型、情境提醒的停用與不修改原始資料、受限算式；有 `data/real/` 時另外驗證真實資料。驗收對照見 `docs/DELIVERY.md`。
+104 項測試（`tests/test_build.py` 17 項、`tests/test_integration.py` 87 項；不連網，Garmin 與 LINE 用替身）：執行分數（含沒跑完、只有一圈超出）、同步轉換（天氣單位、Coach 課表、經緯度移除、重轉）、LINE 訊息與檢查、AI 回顧的數字核對、建置、目標賽事等速通過時間、逐步對照、竄改偵測、課表快照與 UUID 變更、配對狀態、課前解說的時間檢查、缺值與未知類型、情境提醒的停用與不修改原始資料、受限算式；有 `data/real/` 時另外驗證真實資料。驗收對照見 `docs/DELIVERY.md`。
 
 ## 展示
 
