@@ -50,7 +50,7 @@ scripts/run_server.sh                                                     # http
 
 - `server.py`（只聽 127.0.0.1）提供網站和「同步」頁：Garmin 網頁登入（兩步驟驗證）、「同步 Garmin」按鈕、LINE 通知、Claude API 練後回顧。終端機只用來啟動，所有操作都在網頁上。
 - 同步（`sync.py`）讀最近 14 天的活動、天氣、原始 FIT，和**今天起**的 Coach 課表（Garmin 通常給 7 天，過去的日子查不回來，所以每天同步一次）。每份回應存兩份：`*.raw.json`（原始回應，經緯度先刪）與轉成 garmin_mcp 格式的 `*.json`。轉換規則改了用 `.venv/bin/python sync.py --reconvert data/real/raw/<日期>-sync --units metric` 重轉。
-- 金鑰寫在專案根目錄 `.env.local`（不進 git），`run_server.sh` 會讀：`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_USER_ID`、`ANTHROPIC_API_KEY`（皆可省略；沒有 Claude 金鑰時活動頁仍可「複製提示到你的 AI」）。
+- 金鑰寫在專案根目錄 `.env.local`（不進 git），`run_server.sh` 會讀：`LINE_CHANNEL_ACCESS_TOKEN`、`LINE_USER_ID`、`ANTHROPIC_API_KEY`（皆可省略；沒有 Claude 金鑰時活動頁仍可「複製提示到你的 AI」）。AI 回顧預設用 `claude-sonnet-5-5`（一份回顧約幾千個 token，以 $2／$10 每百萬 token 計不到台幣 1 元）；要換模型加 `export COACH_LOG_AI_MODEL=claude-opus-5-5`。
 - 執行分數規則與參數在 `rules.json`（v2）：每圈平均配速或心率在目標內 100 分，超出邊界每 1% 扣 `penalty_per_pct` 分（快慢都扣），主課占 `main_share`，沒跑到的時間算 0，有任何一圈超出或沒跑完時最高 99。Garmin 自己的分數（`summaryDTO.directWorkoutComplianceScore`）另外顯示。
 
 > 在 Claude 桌面 App 的預覽窗格裡，App 啟動的 `/usr/bin/python3` 讀不到 `~/Downloads`（回 404；`~/Documents` 等受保護資料夾可能也一樣），請用 `node serve.mjs`。

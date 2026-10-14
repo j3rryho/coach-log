@@ -20,7 +20,10 @@ import os
 import re
 from pathlib import Path
 
-MODEL = "claude-opus-5-5"
+# Sonnet 5.5 is plenty for rewriting program-computed numbers into a short note, at half
+# Opus 5.5's price ($2 / $10 vs $4 / $20 per million tokens) and faster for a live demo.
+# Override with COACH_LOG_AI_MODEL (for example claude-opus-5-5).
+MODEL = os.environ.get("COACH_LOG_AI_MODEL", "claude-sonnet-5-5")
 TZ = dt.timezone(dt.timedelta(hours=8))
 
 SYSTEM = """你是跑步訓練紀錄網站 Coach Log 的解說員，用台灣正體中文寫一份簡短的練後回顧給跑者本人看。
@@ -161,11 +164,12 @@ def generate(site: dict, activity_id, insights_dir: Path) -> Path:
     items = evidence_items(site, activity_id)
     client = anthropic.Anthropic()
     try:
+        # the server-side refusal fallback is an Opus 5 / Fable 5 feature; other models just report a refusal
+        fallback = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"} if MODEL.startswith(("claude-opus-5", "claude-fable-5")) else {}
         response = client.beta.messages.create(
             model=MODEL,
             max_tokens=16000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",  # a safety decline is retried on Anthropic's recommended model
+            **fallback,
             output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
             system=SYSTEM,
             messages=[{"role": "user", "content": prompt_text(site, activity_id)}],
