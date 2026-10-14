@@ -1,6 +1,6 @@
 import { h, s } from '../dom.js';
 import { dayLabel, stamp } from '../format.js';
-import { layer, sourceNote, taggedSection } from './common.js';
+import { highlightsCard, layer, sourceNote, taggedSection } from './common.js';
 
 const UNITS = {
   weight_kg: 'kg',
@@ -50,6 +50,7 @@ export function renderBody(ctx) {
       'div',
       {},
       headNode,
+      highlightsCard(body.highlights),
       h('div', { class: 'card', style: 'margin-top:16px' },
         h('p', { style: 'margin:0' }, '身體組成是長期趨勢的補充，不拿來解釋某一次訓練或比賽的表現。'),
         h('p', { class: 'note' }, `同一天連續量測，體脂率最多相差 ${spread.percent_body_fat} 個百分點、骨骼肌量 ${spread.skeletal_muscle_mass_kg} kg（程式計算）；小於這個幅度的變化先當作量測誤差。`),

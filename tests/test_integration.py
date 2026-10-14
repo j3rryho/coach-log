@@ -937,6 +937,34 @@ class WeekView(unittest.TestCase):
         self.assertNotIn("snapshot_id", day)
 
 
+class Highlights(unittest.TestCase):
+    """「重點」 sentences on the trends and body pages: plain words, numbers from the computed data."""
+
+    rules = build.load_rules()
+
+    def test_trends_compare_this_year_and_recent_weeks(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        texts = [h["text"] for h in site["trends"]["highlights"]]
+        self.assertTrue(texts[0].startswith("今年 1/1–"))
+        self.assertIn("無法比較", texts[0])  # the demo has no data for last year
+        self.assertTrue(any("HRV" in t and "不推論原因" in t for t in texts))
+
+    def test_body_change_is_judged_against_same_day_noise(self):
+        body = {"fields": {"weight_kg": "體重", "percent_body_fat": "體脂率", "skeletal_muscle_mass_kg": "骨骼肌量"},
+                "max_same_day_spread": {"weight_kg": 0.1, "percent_body_fat": 0.7, "skeletal_muscle_mass_kg": 0.3},
+                "latest": {"date": "2026-10-10", "weight_kg": 67.8, "percent_body_fat": 17.6, "skeletal_muscle_mass_kg": 31.4},
+                "daily": [{"date": "2026-09-25", "weight_kg": 67.9, "percent_body_fat": 16.1, "skeletal_muscle_mass_kg": 31.4},
+                          {"date": "2026-10-10", "weight_kg": 67.8, "percent_body_fat": 17.7, "skeletal_muscle_mass_kg": 31.4}]}
+        texts = [h["text"] for h in build.body_highlights(body, dt.date(2026, 10, 15), self.rules)]
+        change = texts[1]
+        self.assertIn("體重 -0.1 kg（在同日重測的差距內", change)
+        self.assertIn("體脂率 +1.6 個百分點（超過同日重測的差距 0.7）", change)
+        self.assertIn("骨骼肌量 持平", change)
+        self.assertEqual(texts[2], "距離上次量測 5 天。")
+        stale = build.body_highlights(body, dt.date(2026, 12, 31), self.rules)
+        self.assertEqual(stale[2]["tone"], "warn")
+
+
 class FakeGarminModule:
     """Stands in for python-garminconnect: login() succeeds as `name`, or raises when name is None."""
 

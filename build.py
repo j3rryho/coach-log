@@ -1481,8 +1481,81 @@ def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
         "sources": snaps.entries,
     }
     site["hrv"] = normalize_hrv(snaps, (site["trends"] or {}).get("calendar"))
+    if site["trends"]:
+        site["trends"]["highlights"] = trend_highlights(site["trends"], site["hrv"], as_of.date())
+    if site["body"]:
+        site["body"]["highlights"] = body_highlights(site["body"], as_of.date(), rules)
     site["context"] = context_report.report(site, as_of, parse_time)
     return site
+
+
+def _md(date: str) -> str:
+    return f"{int(date[5:7])}/{int(date[8:10])}"
+
+
+def trend_highlights(trends, hrv, today: dt.date) -> list:
+    """A few plain sentences for the top of the trends page; every number comes from `trends` / `hrv`."""
+    if not trends:
+        return []
+    out = []
+    yoy = trends.get("yoy") or {}
+    this, prev = yoy.get("this"), yoy.get("previous")
+    if this and prev and this.get("run_distance_m") is not None and prev.get("run_distance_m") is not None:
+        a, b = this["run_distance_m"] / 1000, prev["run_distance_m"] / 1000
+        head = f"今年 {_md(this['start'])}–{_md(this['end'])} 跑了 {a:,.0f} km（{this['run_count']} 次）"
+        if not prev.get("covered_days"):
+            out.append({"text": head + "；去年同一段日期沒有擷取資料，無法比較。"})
+        else:
+            word = "多" if a >= b else "少"
+            out.append({"text": f"{head}，比去年同一段日期{word} {abs(a - b):,.0f} km。", "tone": "ok" if a >= b else "warn"})
+    weeks = sorted(trends.get("weeks") or [], key=lambda w: w["week_start"])
+    done = [w for w in weeks if dt.date.fromisoformat(w["week_start"]) + dt.timedelta(days=6) < today]
+    if len(done) >= 8:
+        recent = sum(w["run_distance_m"] or 0 for w in done[-4:]) / 4000
+        before = sum(w["run_distance_m"] or 0 for w in done[-8:-4]) / 4000
+        out.append({"text": f"最近 4 個完整週平均每週跑 {recent:.1f} km，再前 4 週是 {before:.1f} km（{recent - before:+.1f} km）。"})
+    start = (today - dt.timedelta(days=30)).isoformat()
+    last30 = [c for c in trends.get("calendar") or [] if start < c["date"] <= today.isoformat()]
+    if last30:
+        trained = sum(1 for c in last30 if c.get("training_count"))
+        known = sum(1 for c in last30 if c.get("main_covered"))
+        out.append({"text": f"最近 30 天有 {trained} 天跑步或重訓（其中 {known} 天有擷取到活動清單）。"})
+    if hrv and hrv.get("days"):
+        nights = sorted(hrv["days"], key=lambda d: d["date"])[-7:]
+        avg = sum(d["avg_ms"] for d in nights) / len(nights)
+        out.append({"text": f"最近 {len(nights)} 晚的夜間 HRV 平均 {avg:.0f} ms；{_md(hrv['first'])}–{_md(hrv['last'])} 整段平均 {hrv['mean_ms']:g} ms。"
+                            "HRV 只和訓練並排呈現，不推論原因。", "tone": "muted"})
+    return out
+
+
+def body_highlights(body, today: dt.date, rules: dict) -> list:
+    """Latest InBody values, the change since the previous day measured (against same-day noise), and age."""
+    if not body or not body.get("latest"):
+        return []
+    latest, fields, noise = body["latest"], body["fields"], body.get("max_same_day_spread") or {}
+    out = [{"text": f"最新量測 {_md(latest['date'])}：體重 {latest['weight_kg']:g} kg、體脂率 {latest['percent_body_fat']:g}%、"
+                    f"骨骼肌量 {latest['skeletal_muscle_mass_kg']:g} kg。"}]
+    daily = sorted(body.get("daily") or [], key=lambda d: d["date"])
+    if len(daily) >= 2:
+        cur, prev = daily[-1], daily[-2]
+        parts = []
+        for key, unit in (("weight_kg", " kg"), ("percent_body_fat", " 個百分點"), ("skeletal_muscle_mass_kg", " kg")):
+            if cur.get(key) is None or prev.get(key) is None:
+                continue
+            change = round(cur[key] - prev[key], 2)
+            limit = noise.get(key) or 0
+            if change == 0:
+                parts.append(f"{fields[key]} 持平")
+                continue
+            verdict = "在同日重測的差距內，先當作沒變" if abs(change) <= limit else f"超過同日重測的差距 {limit:g}"
+            parts.append(f"{fields[key]} {change:+g}{unit}（{verdict}）")
+        if parts:
+            out.append({"text": f"和上一次 {_md(prev['date'])} 比（同一天量多次取平均）：" + "；".join(parts) + "。"})
+    age = (today - dt.date.fromisoformat(latest["date"])).days
+    stale = rules["context"]["inbody_stale_after_days"]
+    out.append({"text": f"距離上次量測 {age} 天" + ("。" if age <= stale else f"，已超過 {stale} 天，趨勢可能不是最新。"),
+                "tone": "warn" if age > stale else None})
+    return out  # the page's own card already says body composition is background only
 
 
 def default_out(dataset: str) -> Path:

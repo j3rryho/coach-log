@@ -1,6 +1,6 @@
 import { h, s } from '../dom.js';
 import { clock, dayLabel, km } from '../format.js';
-import { layer, sourceNote, taggedSection } from './common.js';
+import { highlightsCard, layer, sourceNote, taggedSection } from './common.js';
 
 // display groups computed by build.py (TYPE_GROUPS) → [label, color token]
 const GROUPS = {
@@ -53,7 +53,7 @@ export function renderTrends(ctx) {
   const lists = [...new Set(ctx.site.sources.filter((src) => src.tool === 'get_activities_by_date').map((src) => src.ref))];
   return {
     title: '長期趨勢',
-    node: h('div', {}, head, heatmapBlock(t), balanceBlock(t), monthlyBlock(t), weeklyBlock(t), hrvBlock(ctx),
+    node: h('div', {}, head, highlightsCard(t.highlights), heatmapBlock(t), balanceBlock(t), monthlyBlock(t), weeklyBlock(t), hrvBlock(ctx),
       h('p', { class: 'note' }, `活動清單來源：${lists.length} 份快照（完整清單在「來源與限制」頁）。`),
       h('p', { class: 'note' }, '版面參考 COROS MCP 的儀表板範例；這裡只畫已擷取的資料，並把「沒有擷取」與「沒有活動」分開。不計算 HRV 與表現的相關，也不推論因果。')),
   };

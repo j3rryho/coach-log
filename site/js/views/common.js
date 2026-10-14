@@ -153,6 +153,17 @@ export function stepList(steps) {
   );
 }
 
+/** 「重點」 card: a few sentences build.py wrote from the numbers on the page (no AI). */
+export function highlightsCard(items, title = '重點') {
+  if (!items?.length) return null;
+  return h(
+    'section',
+    { class: 'section' },
+    h('div', { class: 'section-head' }, h('div', { style: 'display:flex;gap:8px;align-items:center' }, h('h2', {}, title), layer('calc'))),
+    h('ul', { class: 'card highlights' }, items.map((item) => h('li', { class: item.tone ? `tone-${item.tone}` : null }, item.text)))
+  );
+}
+
 export function section(title, ...children) {
   return h('section', { class: 'section' }, h('div', { class: 'section-head' }, h('h2', {}, title)), ...children);
 }

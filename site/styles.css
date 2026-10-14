@@ -1655,3 +1655,32 @@ details.source-note {
 .check-list .pill {
   margin-right: 4px;
 }
+
+/* 「重點」 card on the trends and body pages */
+.highlights {
+  margin: 0;
+  padding: 14px 16px 14px 34px;
+}
+
+.highlights li {
+  font-size: 15px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.highlights li + li {
+  margin-top: 4px;
+}
+
+.highlights .tone-warn::marker {
+  color: var(--warn);
+}
+
+.highlights .tone-ok::marker {
+  color: var(--ok);
+}
+
+.highlights .tone-muted {
+  color: var(--muted);
+  font-size: 13px;
+}
