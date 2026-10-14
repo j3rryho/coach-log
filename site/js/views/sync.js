@@ -45,12 +45,22 @@ function message() {
 function garminBlock(server) {
   const out = message();
   const card = h('div', { class: 'card' });
-  const loggedIn = () =>
+  let hasLogin = server.garmin.logged_in;
+  let account = server.garmin.account;
+  const loggedIn = () => {
+    hasLogin = true;
     clear(card).append(
-      h('p', { style: 'margin-top:0' }, h('span', { class: 'pill ok' }, '已登入'), ' 之後同步會用本機的登入憑證，不需要再輸入密碼。'),
-      h('button', { class: 'chip', type: 'button', onclick: async () => { await post('api/garmin/logout'); loggedOut(); } }, '登出並刪除登入憑證'),
+      h('p', { style: 'margin-top:0' }, h('span', { class: 'pill ok' }, '已登入'),
+        account ? ` ${account.full_name || account.display_name}　` : ' ', '之後同步會用本機的登入憑證，不需要再輸入密碼。'),
+      h('div', { class: 'form-row' },
+        h('button', { class: 'chip', type: 'button', onclick: () => loggedOut() }, '重新登入'),
+        h('button', { class: 'chip', type: 'button', onclick: async () => {
+          if (!confirm('會刪除這台電腦上的 Garmin 登入憑證，之後要重新輸入帳號密碼。確定嗎？')) return;
+          await post('api/garmin/logout'); hasLogin = false; account = null; loggedOut();
+        } }, '登出並刪除登入憑證')),
       out
     );
+  };
   const mfaForm = () => {
     const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', 'aria-label': 'Garmin 驗證碼', placeholder: '123456' });
     clear(card).append(
@@ -60,7 +70,7 @@ function garminBlock(server) {
         { class: 'form-row', onsubmit: async (e) => {
           e.preventDefault();
           out.textContent = '驗證中…';
-          try { await post('api/garmin/mfa', { code: code.value }); loggedIn(); } catch (err) { out.textContent = err.message; }
+          try { await post('api/garmin/mfa', { code: code.value }); account = (await refreshAccount()) ?? account; loggedIn(); } catch (err) { out.textContent = err.message; }
         } },
         code,
         h('button', { class: 'chip', type: 'submit' }, '送出驗證碼')
@@ -81,13 +91,16 @@ function garminBlock(server) {
           try {
             const { status } = await post('api/garmin/login', { email: email.value, password: password.value });
             password.value = '';
-            status === 'needs_mfa' ? mfaForm() : loggedIn();
+            if (status === 'needs_mfa') mfaForm();
+            else { account = (await refreshAccount()) ?? account; loggedIn(); }
           } catch (err) { out.textContent = err.message; }
         } },
         h('label', {}, 'Email', email),
         h('label', {}, '密碼', password),
         h('button', { class: 'chip', type: 'submit' }, '登入 Garmin')
       ),
+      hasLogin && h('p', { class: 'note' }, '新的登入成功之前，目前的登入憑證會保留；登入失敗也不影響同步。 ',
+        h('button', { class: 'chip', type: 'button', onclick: () => loggedIn() }, '取消，繼續用目前的登入')),
       out
     );
   };
@@ -95,6 +108,15 @@ function garminBlock(server) {
   else if (server.garmin.pending_mfa) mfaForm();
   else loggedOut();
   return section('Garmin 帳號', card);
+}
+
+async function refreshAccount() {
+  try {
+    const r = await fetch('api/status', { cache: 'no-cache' });
+    return (await r.json()).garmin.account;
+  } catch {
+    return null;
+  }
 }
 
 function syncBlock(server) {
@@ -160,6 +182,14 @@ function lineBlock(server) {
           out.textContent = sent.map((s) => s.error ?? `LINE 已收下（${s.sent}）。收下不代表已送到手機：沒收到的話按「檢查 LINE 設定」。`).join('；');
         } catch (err) { out.textContent = err.message; }
       } }, '用最近一次跑步傳測試通知'),
+      line.configured && h('button', { class: 'chip', type: 'button', onclick: async () => {
+        if (!confirm('會把最近一次跑步的通知傳給這個 LINE 官方帳號的「所有好友」，並用掉每人一則的月額度。確定嗎？')) return;
+        out.textContent = '廣播中…';
+        try {
+          const { sent } = await post('api/line/broadcast');
+          out.textContent = `LINE 已收下（${sent}），所有好友會收到。`;
+        } catch (err) { out.textContent = err.message; }
+      } }, '廣播給所有好友（展示用）'),
       line.configured && h('button', { class: 'chip', type: 'button', onclick: async () => {
         clear(checkOut).append(h('p', { class: 'note' }, '檢查中…（不會傳訊息）'));
         try { clear(checkOut).append(checkResult(await get('api/line/check'))); } catch (err) { clear(checkOut).append(h('p', { class: 'note' }, err.message)); }

@@ -11,6 +11,7 @@ Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 
     POST /api/sync            fetch new Garmin data → rebuild → LINE message for each new scored run
     GET  /api/line/check      read-only LINE checks: token, bot, whether each recipient is a friend, quota
     POST /api/line/test       send the latest scored run to LINE
+    POST /api/line/broadcast  send it to every friend of the bot (demo: the room adds the bot first)
     POST /api/ai/review       {activity_id} → Claude API review, checked and saved, then rebuild
     GET  /api/ai/prompt?activity_id=…  the same prompt as text, for your own AI subscription
     POST /webhook/line        LINE events (signature-checked): remembers who added the bot
@@ -170,6 +171,17 @@ class Handler(SimpleHTTPRequestHandler):
                 sent = notify(site, [activity["id"]])
                 remember_line(sent, "測試通知")
                 return self.reply(200, {"sent": sent})
+            if path == "/api/line/broadcast":
+                if not notify_line.configured():
+                    return self.reply(400, {"error": "沒有設定 LINE_CHANNEL_ACCESS_TOKEN"})
+                site = json.loads(build.default_out("real").read_text())
+                activity, execution = latest_scored(site)
+                if not activity:
+                    return self.reply(400, {"error": "還沒有有執行分數的跑步"})
+                url = os.environ.get("COACH_LOG_PUBLIC_URL")
+                how = notify_line.broadcast([notify_line.run_message(activity, execution, url)])
+                remember_line([{"activity_id": activity["id"], "sent": how}], "廣播")
+                return self.reply(200, {"sent": how})
             if path == "/api/ai/review":
                 return self.ai_review(self.json_body().get("activity_id"))
         except (sync.SyncError, notify_line.LineError, ai.AIError, build.BuildError) as e:
@@ -186,7 +198,7 @@ class Handler(SimpleHTTPRequestHandler):
             logged_in = False
         return {
             "mode": "server",
-            "garmin": {"logged_in": logged_in, "pending_mfa": SESSION._pending is not None},
+            "garmin": {"logged_in": logged_in, "pending_mfa": SESSION._pending is not None, "account": SESSION.account()},
             "line": {"configured": notify_line.configured(), "recipients": len(notify_line.known_users(DATA)),
                      "user_id_set": bool(os.environ.get("LINE_USER_ID")), "public_url": os.environ.get("COACH_LOG_PUBLIC_URL")},
             "ai": {"configured": ai.configured(), "model": ai.MODEL},

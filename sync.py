@@ -71,8 +71,15 @@ def token_dir(data_dir: Path) -> Path:
     return path
 
 
+def account_file(data_dir: Path) -> Path:
+    return data_dir / ".secrets" / "garmin_account.json"
+
+
 class GarminSession:
-    """One Garmin login for this local server. MFA is a two-step login: start → code."""
+    """One Garmin login for this local server. MFA is a two-step login: start → code.
+
+    Logging in again keeps the current tokens until the new login succeeds, and refuses a
+    different Garmin account: this server keeps one person's data (data/real)."""
 
     def __init__(self, data_dir: Path):
         self.data_dir = data_dir
@@ -84,6 +91,11 @@ class GarminSession:
 
     def has_tokens(self) -> bool:
         return any(token_dir(self.data_dir).iterdir())
+
+    def account(self):
+        """{"display_name", "full_name"} of the account the tokens belong to, if known."""
+        f = account_file(self.data_dir)
+        return json.loads(f.read_text()) if f.exists() else None
 
     def resume(self):
         """Log in from saved tokens; None when there are none or Garmin rejects them."""
@@ -129,8 +141,17 @@ class GarminSession:
         return "ok"
 
     def _finish(self, client):
+        known = self.account()
+        name = getattr(client, "display_name", None)
+        if known and name and known.get("display_name") != name:
+            raise SyncError(f"這台電腦已經連結另一個 Garmin 帳號（{known.get('full_name') or known['display_name']}）。"
+                            "目前一台電腦只服務一位使用者；要換人請先按「登出並刪除登入憑證」。")
         client.client.dump(self._store())
         for f in token_dir(self.data_dir).iterdir():
+            os.chmod(f, 0o600)
+        if name:
+            f = account_file(self.data_dir)
+            f.write_text(json.dumps({"display_name": name, "full_name": getattr(client, "full_name", None)}, ensure_ascii=False))
             os.chmod(f, 0o600)
         self.client = client
 
@@ -139,6 +160,7 @@ class GarminSession:
         self._pending = None
         for f in token_dir(self.data_dir).iterdir():
             f.unlink()
+        account_file(self.data_dir).unlink(missing_ok=True)
 
 
 # ── Converters: python-garminconnect reply → the shape build.py reads ──

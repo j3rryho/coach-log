@@ -851,6 +851,66 @@ class LineMessage(unittest.TestCase):
         self.assertIn("Garmin 執行分數 19%", texts)
 
 
+class FakeGarminModule:
+    """Stands in for python-garminconnect: login() succeeds as `name`, or raises when name is None."""
+
+    def __init__(self, name):
+        outer = self
+
+        class Garmin:
+            def __init__(self, email=None, password=None, return_on_mfa=False):
+                self.display_name, self.full_name = outer.name, f"Runner {outer.name}"
+                self.client = self
+
+            def login(self, tokenstore=None):
+                if outer.name is None:
+                    raise RuntimeError("429 Too Many Requests")
+                return None, None
+
+            def dump(self, path):
+                (Path(path) / "garmin_tokens.json").write_text(json.dumps({"who": outer.name}))
+
+        self.name, self.Garmin = name, Garmin
+
+
+class GarminRelogin(unittest.TestCase):
+    """Logging in again must never lose a working login or mix two people's data."""
+
+    def login(self, session, name):
+        with mock.patch.dict(sys.modules, {"garminconnect": FakeGarminModule(name)}):
+            return session.start("runner@example.com", "pw")
+
+    def test_failed_relogin_keeps_the_current_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = sync.GarminSession(Path(tmp))
+            self.assertEqual(self.login(session, "me"), "ok")
+            tokens = sync.token_dir(Path(tmp)) / "garmin_tokens.json"
+            before, client = tokens.read_text(), session.client
+            with self.assertRaises(sync.SyncError):
+                self.login(session, None)
+            self.assertEqual((tokens.read_text(), session.client), (before, client))
+            self.assertEqual(session.account()["display_name"], "me")
+
+    def test_another_account_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = sync.GarminSession(Path(tmp))
+            self.login(session, "me")
+            with self.assertRaises(sync.SyncError) as e:
+                self.login(session, "someone-else")
+            self.assertIn("Runner me", str(e.exception))
+            self.assertIn('"me"', (sync.token_dir(Path(tmp)) / "garmin_tokens.json").read_text())
+            self.assertEqual(self.login(session, "me"), "ok")  # the same person may log in again
+
+    def test_logout_forgets_the_account(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            session = sync.GarminSession(Path(tmp))
+            self.login(session, "me")
+            session.logout()
+            self.assertIsNone(session.account())
+            self.assertFalse(session.has_tokens())
+            self.assertEqual(self.login(session, "someone-else"), "ok")
+
+
 class LineCheck(unittest.TestCase):
     """notify_line.check(): read-only calls only, answered by a stub instead of LINE."""
 
@@ -882,6 +942,12 @@ class LineCheck(unittest.TestCase):
         self.assertEqual(c["bot"]["add_friend_url"], "https://line.me/R/ti/p/@123abcde")
         self.assertEqual(c["recipients"], [{"source": "LINE_USER_ID", "id_tail": "aaaa", "status": "friend", "name": "跑者"}])
         self.assertEqual(c["quota"], {"type": "limited", "limit": 200, "used": 3})
+
+    def test_broadcast_goes_to_every_friend(self):
+        posts = []
+        with mock.patch.object(notify_line, "_post", lambda path, payload: posts.append((path, payload))):
+            self.assertEqual(notify_line.broadcast([{"type": "text", "text": "hi"}]), "broadcast")
+        self.assertEqual(posts, [("broadcast", {"messages": [{"type": "text", "text": "hi"}]})])
 
     def test_not_a_friend_and_bad_ids_are_named(self):
         self.assertEqual(self.run_check(self.STRANGER)["recipients"][0]["status"], "not_friend")

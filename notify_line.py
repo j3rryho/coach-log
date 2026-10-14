@@ -153,6 +153,12 @@ def check(data_dir: Path) -> dict:
     return out
 
 
+def broadcast(messages: list) -> str:
+    """Every friend of the bot (for a room full of people who just added it)."""
+    _post("broadcast", {"messages": messages})
+    return "broadcast"
+
+
 def send(data_dir: Path, messages: list) -> str:
     """Push to LINE_USER_ID and remembered friends; broadcast when there is nobody to address."""
     targets = [u for u in [os.environ.get("LINE_USER_ID")] + known_users(data_dir) if u]
