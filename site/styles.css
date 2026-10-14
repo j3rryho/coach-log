@@ -1503,6 +1503,37 @@ a.pill {
   color: var(--off);
 }
 
+/* planned workout (today card, plan page): same bar as the execution timeline */
+.timeline .seg.plan-main {
+  background: var(--accent);
+}
+
+.timeline .seg.plan-support {
+  background: var(--heat-2);
+}
+
+.plan-bar {
+  height: 18px;
+}
+
+.plan-sentence {
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 6px 0 2px;
+  overflow-wrap: anywhere;
+}
+
+.h1-sub {
+  font-size: 0.5em;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.kv .code {
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .timeline-labels {
   display: flex;
   flex-wrap: wrap;

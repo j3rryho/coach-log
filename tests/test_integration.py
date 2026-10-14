@@ -863,6 +863,14 @@ class WeekView(unittest.TestCase):
         for d in days:
             self.assertEqual(sum(bool(d.get(k)) for k in ("snapshot_id", "executed", "missing")), 1, d)
 
+    def test_workout_details_name_the_main_set_from_rules(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        labels = build.load_rules()["execution_score"]["main_labels"]
+        with_detail = [w for w in site["workout_snapshots"] if w["detail"]]
+        self.assertTrue(with_detail)
+        for w in with_detail:
+            self.assertEqual(w["detail"]["main_label"], labels.get(w["name"]))
+
     def test_a_past_day_shows_the_workout_the_watch_ran(self):
         analysis = {"workout": {"name": "Base", "description": None, "estimated_duration_s": 3720.0}}
         snaps = build.Snapshots(DEMO / "raw")

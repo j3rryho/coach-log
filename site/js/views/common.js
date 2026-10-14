@@ -81,6 +81,55 @@ export function targetText(target) {
   return '';
 }
 
+function shortTarget(target) {
+  if (!target) return '';
+  if (target.type === 'hr') return `心率 ${target.low}–${target.high}`;
+  if (target.type === 'pace') return `${pace(target.fast_s_per_km)}–${pace(target.slow_s_per_km)}/km`;
+  return '';
+}
+
+function stepWords(step, mainLabel) {
+  const name = step.kind === 'interval' || step.kind === 'active' ? mainLabel || STEP_KIND.interval : STEP_KIND[step.kind] ?? step.kind;
+  const target = shortTarget(step.target);
+  return `${name} ${endText(step.end)}${target ? ` @${target}` : ''}`;
+}
+
+/** The whole workout in one line: 「熱身 10 分 → 3 ×（節奏跑 10 分 @4:23–4:44/km ＋ 恢復 3 分）→ 緩和 10 分」. */
+export function planSentence(steps, mainLabel) {
+  return steps
+    .map((step) => step.kind === 'repeat'
+      ? `${step.repeat} ×（${(step.steps ?? []).map((s) => stepWords(s, mainLabel)).join(' ＋ ')}）`
+      : stepWords(step, mainLabel))
+    .join(' → ');
+}
+
+function stepSeconds(step) {
+  if (step.end?.type === 'time') return step.end.value;
+  if (step.end?.type === 'distance') {
+    const t = step.target;
+    const speed = t?.type === 'pace' ? 2000 / (t.fast_s_per_km + t.slow_s_per_km) : 3;  // m/s at the middle of the target
+    return step.end.value / speed;
+  }
+  return 60;  // lap button: no length known, keep it visible
+}
+
+/** The planned workout as a bar (width = planned time), in the same colors as the execution timeline. */
+export function planBar(steps) {
+  const blocks = [];
+  const walk = (list) => list.forEach((step) => {
+    if (step.kind === 'repeat') for (let i = 0; i < (step.repeat ?? 1); i++) walk(step.steps ?? []);
+    else blocks.push({ kind: step.kind, seconds: stepSeconds(step) });
+  });
+  walk(steps);
+  const total = blocks.reduce((n, b) => n + b.seconds, 0) || 1;
+  const cls = (kind) => (kind === 'warmup' || kind === 'cooldown' ? 'plan-support' : kind === 'rest' || kind === 'recovery' ? 'rest' : 'plan-main');
+  return h(
+    'div',
+    { class: 'timeline plan-bar', role: 'img', 'aria-label': '課表結構：寬度是計畫時間' },
+    blocks.map((b) => h('div', { class: ['seg', cls(b.kind)], style: `flex:${Math.max(b.seconds, total * 0.012)}` }))
+  );
+}
+
 /** Coach workout steps (normalized by build.py) as a nested list. */
 export function stepList(steps) {
   return h(

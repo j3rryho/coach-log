@@ -35,14 +35,15 @@ export function renderActivity(ctx, id) {
       back(),
       header(a, detail),
       stats(a),
+      // the answer first (score, then what it means), the evidence after, the bookkeeping last
       detail.execution ? scoreTimeline(detail.execution) : null,
-      insight || analysis?.workout ? layerLegend(['raw', 'calc', 'ai', 'personal']) : null,
-      pairingBlock(ctx, a),
-      insight ? coachBlock(ctx, insight) : null,
-      planVsActual(ctx, a, detail),
-      analysis?.laps?.length ? lapsBlock(ctx, detail, insight) : null,
       insight ? insightBlock(ctx, insight) : noInsight(a),
       ctx.server && detail.execution ? aiActions(ctx, a) : null,
+      insight || analysis?.workout ? layerLegend(['raw', 'calc', 'ai', 'personal']) : null,
+      planVsActual(ctx, a, detail),
+      analysis?.laps?.length ? lapsBlock(ctx, detail, insight) : null,
+      insight ? coachBlock(ctx, insight) : null,
+      pairingBlock(ctx, a),
       sourceNote(ctx, [a.src, detail.summary?.src, detail.weather?.src].filter(Boolean)),
       a.id < 900000000 &&
         h(

@@ -1448,6 +1448,10 @@ def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
             execution["line_text"] = line_text(by_id[aid], execution)
             detail["execution"] = execution
     snapshots = workout_snapshots(snaps)
+    # what to call the main set in plain words (Base → 有氧跑, Tempo → 節奏跑); same table as the score
+    for snap in snapshots:
+        if snap["detail"]:
+            snap["detail"]["main_label"] = rules["execution_score"]["main_labels"].get(snap["name"])
     snapshot_index = {s["id"]: s for s in snapshots}
     pairings = pair_activities(activities, snapshots, details, as_of.date().isoformat())
     insights = load_insights(data_dir / "insights", snaps, details, by_id, snapshot_index, log)

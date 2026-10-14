@@ -1,6 +1,6 @@
 import { h } from '../dom.js';
 import { dayLabel, garminLabel, km, span, stamp, timeOfDay } from '../format.js';
-import { insightKindPill, layerLegend, pairingDetail, section, sourceNote, stepList, taggedSection } from './common.js';
+import { insightKindPill, layerLegend, pairingDetail, planBar, planSentence, section, sourceNote, stepList, taggedSection } from './common.js';
 import { snapshotInsightBlock } from './insight.js';
 
 /** One Coach day: the latest (or a chosen) workout snapshot, its briefing, pairing and history. */
@@ -77,7 +77,10 @@ function workoutBlock(ctx, snap, detail) {
     ),
     total !== null && snap.estimated_duration_s && Math.abs(total - snap.estimated_duration_s) >= 1 &&
       h('p', { class: 'note' }, `步驟加總與 Garmin 預估差 ${span(Math.abs(total - snap.estimated_duration_s))}；原因未驗證，兩個數字照實顯示。`),
-    h('div', { class: 'card' }, stepList(detail.steps)),
+    h('div', { class: 'card' },
+      h('p', { class: 'plan-sentence', style: 'margin-top:0' }, planSentence(detail.steps, detail.main_label)),
+      planBar(detail.steps),
+      stepList(detail.steps)),
     h('p', { class: 'note' }, '這是跑步前擷取的 Coach 課表快照，和活動 FIT 檔內嵌的「手錶實際執行版本」分開保存。配速目標依速度排序並由 m/s 換算成 /km；重複段保留巢狀結構。'),
     sourceNote(ctx, detail.src, '步驟來源')
   );

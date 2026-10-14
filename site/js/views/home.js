@@ -12,7 +12,7 @@ import {
   timeOfDay,
   weekday,
 } from '../format.js';
-import { insightKindPill, layer, pairingPill, sourceNote, taggedSection } from './common.js';
+import { insightKindPill, layer, pairingPill, planBar, planSentence, sourceNote, taggedSection } from './common.js';
 import { noScoreCard, scoreCard, scorePill } from './score.js';
 
 const FILTERS = [
@@ -78,14 +78,16 @@ function todayCard(ctx, today) {
     'a',
     { class: 'card today', href: done ? `#/activity/${done.id}` : `#/plan/${day.date}` },
     h('div', { class: 'eyebrow' }, `${eyebrow} · Garmin Coach`),
-    h('h1', {}, snap.name),
-    detail?.description && h('div', { class: 'desc' }, detail.description),
+    h('h1', {}, snap.name, h('span', { class: 'h1-sub' }, ` ${span(snap.estimated_duration_s)}`)),
+    detail?.steps?.length
+      ? [h('p', { class: 'plan-sentence', title: detail.description ? `Coach 原文：${detail.description}` : null }, planSentence(detail.steps, detail.main_label)),
+          planBar(detail.steps)]
+      : detail?.description && h('div', { class: 'desc' }, detail.description),
     h(
       'div',
       { class: 'kv' },
-      h('span', {}, '預估 ', h('b', {}, span(snap.estimated_duration_s))),
       detail && h('span', {}, '預估訓練效果 ', h('b', {}, `${garminLabel(detail.training_effect_label)} ${detail.estimated_training_effect}`)),
-      h('span', { class: 'mono' }, snap.workout_type)
+      h('span', { class: 'mono code', title: 'Garmin Coach 的排課代碼（原文）' }, snap.workout_type)
     ),
     done
       ? h('p', { class: 'note' }, pairingPill(confirmed), ` ${done.name} · ${km(done.distance_m, 2)} km · 看課表 vs 實際 →`)
