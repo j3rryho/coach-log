@@ -4,6 +4,8 @@ the synthetic demo dataset, so it runs offline and without any model API.
 """
 
 import copy
+import datetime as dt
+import os
 import hashlib
 import json
 import shutil
@@ -12,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -519,13 +522,16 @@ class EvenSplits(unittest.TestCase):
 _LAP_N = iter(range(1, 10_000))
 
 
-def _lap(step, speed=None, hr=None, time_s=60):
-    return {"n": next(_LAP_N), "workout_step": step, "speed_mps": speed, "avg_hr": hr, "time_s": time_s}
+def _lap(step, speed=None, hr=None, time_s=60, distance_m=None):
+    return {"n": next(_LAP_N), "workout_step": step, "speed_mps": speed, "avg_hr": hr, "time_s": time_s, "distance_m": distance_m}
 
 
-def _step(index, kind, target, duration_s=60, repeat=None, actual=None):
-    return {"index": index, "kind": kind, "planned": {"duration_s": duration_s, "distance_m": None, "repeat": repeat, "target": target},
+def _step(index, kind, target, duration_s=60, repeat=None, actual=None, distance_m=None):
+    return {"index": index, "kind": kind, "planned": {"duration_s": duration_s, "distance_m": distance_m, "repeat": repeat, "target": target},
             "actual": actual or {"pace_s_per_km": 300, "avg_hr": 140}}
+
+
+HR = {"type": "hr", "low": 118, "high": 141}
 
 
 PACE = {"type": "pace", "low_mps": 3.0, "high_mps": 4.0, "fast_s_per_km": 250, "slow_s_per_km": 333.33}
@@ -572,7 +578,45 @@ class ExecutionScore(unittest.TestCase):
     def test_planned_step_without_laps_counts_as_missing(self):
         e = build.execution_score(self.analysis([_step(0, "warmup", PACE), _step(1, "active", PACE)], [_lap(0, 3.5)]), None, self.rules)
         self.assertEqual(e["steps"][1]["status"], "missing")
-        self.assertEqual(e["headline"], "有段落沒有跑到")
+        self.assertEqual(e["headline"], "課表沒有跑完，節奏跑沒有跑到")
+        self.assertEqual(e["segments"][-1], {"step": None, "label": "沒跑到", "status": "missing", "seconds": 60.0})
+
+    def test_stopping_early_scores_the_unrun_time_as_zero(self):
+        # 10/8 shape: warm-up, 3 × (10 min tempo + 3 min recovery), cool-down; stopped 38 s into rep 2
+        steps = [_step(0, "warmup", PACE, 600), _step(1, "interval", PACE, 600, repeat=3),
+                 _step(2, "recovery", PACE, 180, repeat=3), _step(3, "cooldown", PACE, 600)]
+        laps = [_lap(0, 3.5, time_s=600), _lap(1, 3.6, time_s=600), _lap(2, 3.0, time_s=180), _lap(1, 3.6, time_s=38)]
+        e = build.execution_score(self.analysis(steps, laps), None, self.rules)
+        tempo, recovery = e["steps"][1], e["steps"][2]
+        self.assertEqual((tempo["status"], tempo["reps_done"], tempo["quality_status"]), ("partial", 1, "in"))
+        self.assertAlmostEqual(tempo["score"], 100 * 638 / 1800, places=1)
+        self.assertEqual((recovery["status"], recovery["reps_done"]), ("partial", 1))
+        self.assertEqual(e["steps"][3]["status"], "missing")
+        self.assertEqual(e["headline"], "課表沒有跑完，3 趟節奏跑只跑完 1 趟")
+        self.assertEqual(e["focus"], "跑到的部分平均 5:00/km，目標 4:10–5:33")
+        self.assertLess(e["score"], 60)
+        self.assertEqual(e["unrun_s"], 1800 - 638 + 540 - 180 + 600)
+
+    def test_distance_steps_count_completion_by_distance(self):
+        steps = [_step(0, "interval", PACE, None, repeat=4, distance_m=400)]
+        e = build.execution_score(self.analysis(steps, [_lap(0, 3.5, time_s=114, distance_m=400) for _ in range(2)]), None, self.rules)
+        st = e["steps"][0]
+        self.assertEqual((st["status"], st["reps_done"], st["completion"]), ("partial", 2, 0.5))
+        self.assertEqual(st["planned_s"], 456.0)  # the planned distance at the pace actually run
+
+    def test_100_only_when_every_lap_is_in_range(self):
+        laps = [_lap(0, hr=139, time_s=360) for _ in range(10)] + [_lap(0, hr=142, time_s=81)]
+        e = build.execution_score(self.analysis([_step(0, "interval", HR, 3681)], laps), None, self.rules)
+        self.assertEqual(e["score"], 99)  # 99.9 would round to 100
+        self.assertEqual(e["headline"], "大致照課表完成，節奏跑 1 圈心率偏高")
+        self.assertTrue(e["attention"][0].startswith("節奏跑大致在目標內，1 圈心率偏高"))
+
+    def test_heart_rate_steps_never_say_fast_or_slow(self):
+        laps = [_lap(0, hr=150), _lap(0, hr=110)]
+        e = build.execution_score(self.analysis([_step(0, "interval", HR, 120)], laps), None, self.rules)
+        self.assertEqual(e["steps"][0]["status"], "mixed")
+        self.assertIn("心率時高時低", e["attention"][0])
+        self.assertNotIn("時快時慢", e["summary"])
 
     def test_no_workout_or_no_targets_gives_no_score(self):
         self.assertIsNone(build.execution_score({"workout": None, "steps": [], "laps": []}, None, self.rules))
@@ -582,6 +626,14 @@ class ExecutionScore(unittest.TestCase):
         weather = {"temp_c": 23.3, "humidity": 93, "dew_point_c": 22.2, "wind_kmh": 6, "wind_from": "e"}
         e = build.execution_score(self.analysis([_step(0, "active", PACE)], [_lap(0, 3.5)]), weather, self.rules)
         self.assertIn("23.3°C、濕度 93%、露點 22.2°C、東風 6 km/h", e["summary"])
+
+    def test_garmin_score_from_a_synced_summary_reaches_the_line_text(self):
+        with TempDemo() as d:
+            d.rewrite_snapshot("get_activity.900000101.json", lambda doc: doc.update(workout_compliance_score=91))
+            site = d.build()
+        e = site["details"]["900000101"]["execution"]
+        self.assertEqual(e["garmin_score"], 91)
+        self.assertIn("（Garmin 91%）", e["line_text"])
 
     def test_demo_runs_carry_a_score_and_a_line_text(self):
         site = build.build(DEMO, "demo", log=QUIET)
@@ -642,21 +694,140 @@ class SyncConverters(unittest.TestCase):
         self.assertEqual((a["id"], a["type"], a["start_time"], a["avg_hr_bpm"]), (1, "running", "2026-10-08 18:01:59", 149.0))
         self.assertFalse(doc["has_more"])
 
-    def test_weather_converts_units(self):
-        w = sync.convert_weather({"temp": 73.94, "apparentTemp": 73.94, "dewPoint": 71.96, "relativeHumidity": 93,
-                                  "windSpeed": 3.728, "windDirection": 96, "windDirectionCompassPoint": "E"}, 7)
-        self.assertEqual((w["temperature"], w["dew_point"], w["wind_speed"], w["wind_direction_compass"]), (23.3, 22.2, 6, "e"))
+    RAW_WEATHER = {"temp": 77, "apparentTemp": 77, "dewPoint": 70, "relativeHumidity": 79, "windSpeed": 11,
+                   "windDirection": 110, "windDirectionCompassPoint": "ese", "windGust": None,
+                   "weatherStationDTO": {"id": "RCSS", "name": "Sungshan / Taipei"}, "weatherTypeDTO": {"desc": "Mostly Cloudy"}}
 
-    def test_missing_values_stay_none(self):
-        w = sync.convert_weather({}, 7)
-        self.assertIsNone(w["temperature"])
-        self.assertIsNone(w["wind_speed"])
+    def test_weather_temperature_is_fahrenheit_wind_is_the_account_unit(self):
+        # the 10/8 reply: 77 °F, wind 11 (a metric account gets km/h, as garmin_mcp documents)
+        w = sync.convert_weather(self.RAW_WEATHER, 7, "metric")
+        self.assertEqual((w["temperature"], w["dew_point"], w["wind_speed"], w["wind_direction_compass"]), (25.0, 21.1, 11, "ese"))
+        self.assertEqual((w["station_id"], w["weather_description"]), ("RCSS", "Mostly Cloudy"))
+        self.assertEqual(sync.convert_weather(self.RAW_WEATHER, 7, "statute_us")["wind_speed"], 18)  # mph → km/h
+
+    def test_unknown_unit_system_leaves_wind_out(self):
+        w = sync.convert_weather(self.RAW_WEATHER, 7, None)
+        self.assertNotIn("wind_speed", w)
+        self.assertEqual(w["temperature"], 25.0)
+
+    def test_missing_values_are_left_out(self):
+        self.assertEqual(sync.convert_weather({}, 7, "metric"), {"activity_id": 7, "temperature_unit": "C"})
+
+    def test_activity_summary_keeps_garmins_execution_score(self):
+        raw = {"activityId": 7, "activityName": "Tempo", "summaryDTO": {"directWorkoutComplianceScore": 19, "activityTrainingLoad": 80.5}}
+        a = sync.convert_activity(raw)
+        self.assertEqual((a["workout_compliance_score"], a["training_load"]), (19, 80.5))
+
+    def test_coordinates_are_scrubbed_from_raw_replies(self):
+        raw = [{"activityId": 7, "startLatitude": 25.0, "startLongitude": 121.5, "summaryDTO": {"endLatitude": 25.1, "distance": 4719.6}}]
+        self.assertEqual(sync.scrub(raw), [{"activityId": 7, "summaryDTO": {"distance": 4719.6}}])
+
+    def test_reconvert_rewrites_converted_files_from_raw(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            raw = dict(self.RAW_WEATHER, latitude=25.07, longitude=121.55)
+            sync._save_pair(folder, "get_activity_weather.7", raw, sync.convert_weather(raw, 7, None),
+                            "get_activity_weather", {"activity_id": 7}, "2026-10-14T16:33+08:00")
+            self.assertNotIn("wind_speed", json.loads((folder / "get_activity_weather.7.json").read_text()))
+            self.assertEqual(sync.reconvert(folder, "metric"), ["get_activity_weather.7.json"])
+            self.assertEqual(json.loads((folder / "get_activity_weather.7.json").read_text())["wind_speed"], 11)
+            self.assertNotIn("latitude", (folder / "get_activity_weather.7.raw.json").read_text())
+            manifest = json.loads((folder / "manifest.json").read_text())
+            entry = next(e for e in manifest["files"] if e["file"] == "get_activity_weather.7.json")
+            self.assertEqual(entry["sha256"], hashlib.sha256((folder / "get_activity_weather.7.json").read_bytes()).hexdigest())
+            self.assertEqual(sync.reconvert(folder, "metric"), [])
 
     def test_position_fields_are_dropped(self):
         self.assertTrue(sync.is_private("lap", "start_position_lat"))
         self.assertTrue(sync.is_private("lap", "unknown_27"))
         self.assertFalse(sync.is_private("workout_step", "unknown_27"))
         self.assertFalse(sync.is_private("lap", "avg_heart_rate"))
+
+
+def _pace_step(order, kind, seconds, fast=None, slow=None):
+    step = {"type": "ExecutableStepDTO", "stepOrder": order, "stepType": {"stepTypeKey": kind},
+            "endCondition": {"conditionTypeKey": "time"}, "endConditionValue": seconds, "targetType": {"workoutTargetTypeKey": "no.target"}}
+    if fast:
+        step.update(targetType={"workoutTargetTypeKey": "pace.zone"}, targetValueOne=fast, targetValueTwo=slow)
+    return step
+
+
+TEMPO_UUID = "aaaaaaaa-1111-2222-3333-444444444444"
+RAW_TEMPO = {"workoutUuid": TEMPO_UUID, "workoutName": "Tempo", "sportType": {"sportTypeKey": "running"}, "workoutPhrase": "TEMPO",
+             "description": "3x10:00@4:35/km", "estimatedDurationInSecs": 3360, "trainingEffectLabel": "TEMPO", "estimatedTrainingEffect": 3.5,
+             "workoutSegments": [{"segmentOrder": 1, "sportType": {"sportTypeKey": "running"}, "workoutSteps": [
+                 _pace_step(1, "warmup", 600.0, 3.25, 2.888),
+                 {"type": "RepeatGroupDTO", "stepOrder": 4, "stepType": {"stepTypeKey": "repeat"}, "numberOfIterations": 3,
+                  "endCondition": {"conditionTypeKey": "iterations"}, "endConditionValue": 3.0,
+                  "workoutSteps": [_pace_step(2, "interval", 600.0, 3.805, 3.527), _pace_step(3, "recovery", 180.0)]},
+                 _pace_step(5, "cooldown", 600.0)]}]}
+
+
+def _coach_reply(workouts):
+    return {"data": {"trainingPlanScalar": {"trainingPlanWorkoutScheduleDTOS": [
+        {"planName": "Demo Plan", "trainingPlanId": 1, "trainingPlanClassification": "FBT_ADAPTIVE",
+         "trainingPlanDetailsDTO": {"trainingType": "RUNNING"}, "workoutScheduleSummaries": workouts}] if workouts else []}}}
+
+
+WEEK = [{"scheduleDate": "2026-10-07", "workoutUuid": TEMPO_UUID, "trainingPlanId": 1, "fbtAdaptivePlanId": 1, "workoutName": "Tempo",
+         "workoutType": "running", "tpPlanName": "Demo Plan", "workoutPhrase": "TEMPO", "estimatedDurationInSecs": 3360},
+        {"scheduleDate": "2026-10-08", "workoutUuid": "bbbbbbbb-1111-2222-3333-444444444444", "trainingPlanId": 1,
+         "tpPlanName": "Demo Plan", "workoutPhrase": "FORCED_REST", "isRestDay": True}]
+
+
+class FakeGarmin:
+    """Read-only calls sync_coach makes, answered from fixtures; records every call."""
+
+    def __init__(self, week):
+        self.week, self.calls = week, []
+
+    def query_garmin_graphql(self, query):
+        self.calls.append(query["query"])
+        return _coach_reply(self.week)
+
+    def connectapi(self, url):
+        self.calls.append(url)
+        return RAW_TEMPO
+
+
+class CoachSync(unittest.TestCase):
+    """Garmin Coach window + workout detail → the JSON get_garmin_coach_workouts / get_workout_by_id returned."""
+
+    def test_window_matches_the_mcp_shape(self):
+        w = sync.convert_coach_window(_coach_reply(WEEK), "2026-10-07")
+        self.assertEqual(w["plans"], [{"name": "Demo Plan", "training_plan_id": 1, "classification": "FBT_ADAPTIVE", "training_type": "RUNNING"}])
+        self.assertEqual(w["workouts"][0], {"date": "2026-10-07", "workout_uuid": TEMPO_UUID, "training_plan_id": 1, "fbt_adaptive_plan_id": 1,
+                                            "name": "Tempo", "sport": "running", "completed": False, "training_plan": "Demo Plan",
+                                            "workout_type": "TEMPO", "estimated_duration_seconds": 3360})
+        self.assertTrue(w["workouts"][1]["is_rest_day"])
+        self.assertIsNone(sync.convert_coach_window(_coach_reply([]), "2026-10-14"))
+
+    def test_workout_steps_read_like_the_mcp_snapshot(self):
+        d = sync.convert_workout(RAW_TEMPO)
+        steps = [st for seg in d["segments"] for st in build.normalize_steps(seg["steps"])]
+        self.assertEqual([st["kind"] for st in steps], ["warmup", "repeat", "cooldown"])
+        self.assertEqual((steps[1]["repeat"], [x["kind"] for x in steps[1]["steps"]]), (3, ["interval", "recovery"]))
+        self.assertEqual(build.planned_seconds(steps), 600 + 3 * (600 + 180) + 600)
+        self.assertEqual(steps[1]["steps"][0]["target"]["type"], "pace")
+
+    def test_sync_saves_the_window_once_and_the_build_uses_it(self):
+        with TempDemo() as d:
+            folder = d.dir / "raw" / "2026-10-07-sync"
+            folder.mkdir()
+            garmin = FakeGarmin(WEEK)
+            first = sync.sync_coach(garmin, d.dir, folder, dt.date(2026, 10, 7), "2026-10-07T07:35+08:00", "0735", log=QUIET)
+            self.assertEqual((first["window"], first["first"], first["last"]), ("saved", "2026-10-07", "2026-10-08"))
+            self.assertEqual(first["new_workouts"], 1)  # the rest day has no detail to fetch
+            again = sync.sync_coach(garmin, d.dir, folder, dt.date(2026, 10, 7), "2026-10-07T07:36+08:00", "0736", log=QUIET)
+            self.assertEqual((again["window"], again["new_workouts"]), ("unchanged", 0))
+            self.assertEqual(sync.sync_coach(FakeGarmin([]), d.dir, folder, dt.date(2026, 10, 7), "2026-10-07T07:37+08:00", "0737",
+                                             log=QUIET)["window"], "none")
+            self.assertEqual(sum(1 for c in garmin.calls if c.startswith("workout-service")), 1)
+            self.assertTrue(all(c.startswith(("query", "workout-service")) for c in garmin.calls))  # read-only calls only
+            site = d.build()
+        self.assertEqual(site["plan"]["captured_at"], "2026-10-07T07:35+08:00")
+        tempo = next(s for s in site["workout_snapshots"] if s["garmin_uuid"] == TEMPO_UUID)
+        self.assertEqual((tempo["detail_status"], tempo["detail"]["planned_total_s"]), ("ok", 3540.0))
 
 
 class LineMessage(unittest.TestCase):
@@ -669,6 +840,52 @@ class LineMessage(unittest.TestCase):
         self.assertIn(f"{detail['execution']['score']}%", json.dumps(msg, ensure_ascii=False))
         self.assertIn(f"#/activity/{aid}", json.dumps(msg))
         self.assertNotIn("footer", notify_line.run_message(activity, detail["execution"], None)["contents"])
+
+    def test_no_empty_text_and_garmin_score_when_known(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        aid, detail = next((k, d) for k, d in site["details"].items() if d.get("execution"))
+        activity = next(a for a in site["activities"] if str(a["id"]) == aid)
+        execution = dict(detail["execution"], focus=None, garmin_score=19)
+        texts = [c["text"] for c in notify_line.run_message(activity, execution)["contents"]["body"]["contents"] if c["type"] == "text"]
+        self.assertTrue(all(t.strip() for t in texts))  # LINE rejects empty text components
+        self.assertIn("Garmin 執行分數 19%", texts)
+
+
+class LineCheck(unittest.TestCase):
+    """notify_line.check(): read-only calls only, answered by a stub instead of LINE."""
+
+    FRIEND, STRANGER = "U" + "a" * 32, "U" + "b" * 32
+
+    def run_check(self, user_id):
+        calls = []
+
+        def fake(url, payload=None):
+            calls.append((url, payload))
+            if url.endswith("/bot/info"):
+                return {"displayName": "Coach Log", "basicId": "@123abcde", "chatMode": "bot"}
+            if "/profile/" in url:
+                if url.endswith(self.FRIEND):
+                    return {"displayName": "跑者"}
+                raise notify_line.LineError("LINE 回應 404：Not found", 404)
+            if url.endswith("/quota"):
+                return {"type": "limited", "value": 200}
+            return {"totalUsage": 3}
+
+        env = {"LINE_CHANNEL_ACCESS_TOKEN": "test", "LINE_USER_ID": user_id}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(notify_line, "_request", fake), mock.patch.dict(os.environ, env):
+            result = notify_line.check(Path(tmp))
+        self.assertTrue(all(payload is None for _, payload in calls))  # nothing is sent
+        return result
+
+    def test_friend_bot_and_quota(self):
+        c = self.run_check(self.FRIEND)
+        self.assertEqual(c["bot"]["add_friend_url"], "https://line.me/R/ti/p/@123abcde")
+        self.assertEqual(c["recipients"], [{"source": "LINE_USER_ID", "id_tail": "aaaa", "status": "friend", "name": "跑者"}])
+        self.assertEqual(c["quota"], {"type": "limited", "limit": 200, "used": 3})
+
+    def test_not_a_friend_and_bad_ids_are_named(self):
+        self.assertEqual(self.run_check(self.STRANGER)["recipients"][0]["status"], "not_friend")
+        self.assertEqual(self.run_check("my-line-id")["recipients"][0]["status"], "bad_format")
 
 
 class Outputs(unittest.TestCase):

@@ -1,6 +1,7 @@
-"""Pull new Garmin data into data/real/raw/<YYYY-MM-DD>-sync/ for build.py.
+"""Pull new Garmin data (activities and the Garmin Coach plan) into data/real/raw/<YYYY-MM-DD>-sync/ for build.py.
 
-Read-only on Garmin's side: only get_* and download calls, never set/create/delete/schedule.
+Read-only on Garmin's side: only get_* / download calls and a GraphQL *query* (never a mutation); never set,
+create, delete or schedule.
 Needs the project venv (python-garminconnect, fitparse); build.py itself stays standard-library.
 
 Every Garmin reply is saved twice:
@@ -8,6 +9,10 @@ Every Garmin reply is saved twice:
   <name>.json       the same data converted to the shape build.py already reads from garmin_mcp
                     (capture "sync_converted", the manifest note names its raw file)
 so the build does not care whether a day was captured through Claude Code + MCP or the web page.
+
+Latitude / longitude keys are removed from every reply before it is saved (raw files included),
+and position fields from the FIT file; `python sync.py --reconvert <folder> --units metric`
+re-runs the converters on a folder's raw files after a converter fix.
 
 Login tokens live in data/real/.secrets/garmin/ (gitignored with the rest of data/real/).
 The password is passed to Garmin once and never written anywhere.
@@ -33,6 +38,15 @@ POSITION_UNKNOWN = {"unknown_27", "unknown_28", "unknown_29", "unknown_30"}
 
 def is_private(message_name: str, field_name: str) -> bool:
     return "position" in field_name or (message_name in ("lap", "session") and field_name in POSITION_UNKNOWN)
+
+
+def scrub(value):
+    """Drop every latitude / longitude key from a JSON reply (start and end points sit there)."""
+    if isinstance(value, dict):
+        return {k: scrub(v) for k, v in value.items() if not any(w in k.lower() for w in ("latitude", "longitude"))}
+    if isinstance(value, list):
+        return [scrub(v) for v in value]
+    return value
 
 
 class SyncError(Exception):
@@ -161,7 +175,8 @@ def convert_activities(raw: list, start: str, end: str) -> dict:
 
 
 def convert_activity(raw: dict) -> dict:
-    """get_activity: only the fields build.py reads (training effect, load, RPE, feel)."""
+    """get_activity: only the fields build.py reads (training effect, load, RPE, feel, and Garmin's
+    own execution score for a workout, which garmin_mcp does not return)."""
     s = raw.get("summaryDTO") or {}
     return {
         "id": raw.get("activityId"),
@@ -172,27 +187,176 @@ def convert_activity(raw: dict) -> dict:
         "training_load": s.get("activityTrainingLoad"),
         "workout_rpe": s.get("directWorkoutRpe"),
         "workout_feel": s.get("directWorkoutFeel"),
+        "workout_compliance_score": s.get("directWorkoutComplianceScore"),
     }
 
 
-def convert_weather(raw: dict, activity_id) -> dict:
-    """get_activity_weather: Garmin reports °F and mph; build.py reads °C and km/h."""
+def convert_weather(raw: dict, activity_id, unit_system=None) -> dict:
+    """get_activity_weather → garmin_mcp's shape. Temperatures always come in °F; wind already comes
+    in the account's display unit (km/h for metric, mph for statute_us), as garmin_mcp documents.
+    build.py reads °C and km/h. With an unknown unit system the wind speed is left out."""
     wind = raw.get("windSpeed")
+    if wind is not None and unit_system == "statute_us":
+        wind = round(wind * 1.609344)
+    elif unit_system is None:
+        wind = None
     station = raw.get("weatherStationDTO") or {}
-    return {
+    out = {
         "activity_id": activity_id,
         "temperature": _f_to_c(raw.get("temp")),
         "temperature_unit": "C",
         "apparent_temperature": _f_to_c(raw.get("apparentTemp")),
         "dew_point": _f_to_c(raw.get("dewPoint")),
         "humidity_percent": raw.get("relativeHumidity"),
-        "wind_speed": None if wind is None else round(wind * 1.609344),
-        "wind_speed_unit": "km/h",
+        "wind_speed": wind,
+        "wind_speed_unit": "km/h" if wind is not None else None,
         "wind_direction_degrees": raw.get("windDirection"),
         "wind_direction_compass": (raw.get("windDirectionCompassPoint") or "").lower() or None,
+        "wind_gust": raw.get("windGust"),
+        "weather_description": (raw.get("weatherTypeDTO") or {}).get("desc"),
+        "station_id": station.get("id"),
         "station_name": station.get("name"),
         "issue_time": raw.get("issueDate"),
     }
+    return {k: v for k, v in out.items() if v is not None}  # garmin_mcp leaves out empty values too
+
+
+# Coach plan converters: ported from Taxuspt/garmin_mcp (MIT License, © 2025 Alexandre Domingues,
+# garmin_mcp/workouts.py) so a web-page sync produces exactly the JSON the MCP tools returned.
+
+COACH_QUERY = 'query{{trainingPlanScalar(calendarDate:"{date}", lang:"en-US", firstDayOfWeek:"monday")}}'
+
+
+def _no_none(d: dict) -> dict:
+    return {k: v for k, v in d.items() if v is not None}
+
+
+def _scheduled_workout(w: dict) -> dict:
+    done = w.get("associatedActivityId") is not None
+    out = {
+        "date": w.get("scheduleDate"), "scheduled_workout_id": w.get("scheduledWorkoutId"),
+        "workout_uuid": w.get("workoutUuid"), "workout_id": w.get("workoutId"),
+        "training_plan_id": w.get("trainingPlanId"), "fbt_adaptive_plan_id": w.get("fbtAdaptivePlanId"),
+        "tp_type": w.get("tpType"), "name": w.get("workoutName"), "sport": w.get("workoutType"), "completed": done,
+    }
+    if w.get("tpPlanName"):
+        out["training_plan"] = w["tpPlanName"]
+    if w.get("workoutPhrase"):
+        out["workout_type"] = w["workoutPhrase"]
+    if w.get("isRestDay"):
+        out["is_rest_day"] = True
+    if w.get("race"):
+        out["is_race_day"] = True
+    if w.get("estimatedDurationInSecs"):
+        out["estimated_duration_seconds"] = w["estimatedDurationInSecs"]
+    if w.get("estimatedDistanceInMeters"):
+        out["estimated_distance_meters"] = w["estimatedDistanceInMeters"]
+    if done:
+        out["activity_id"] = w["associatedActivityId"]
+    return _no_none(out)
+
+
+def convert_coach_window(raw: dict, calendar_date: str):
+    """trainingPlanScalar GraphQL reply → get_garmin_coach_workouts' JSON; None when there is no plan."""
+    data = raw.get("data") if isinstance(raw, dict) else None
+    scalar = (data or {}).get("trainingPlanScalar") if isinstance(data, dict) else None
+    plans_raw = (scalar or {}).get("trainingPlanWorkoutScheduleDTOS") if isinstance(scalar, dict) else None
+    if not isinstance(plans_raw, list):
+        return None
+    names, plans, workouts = [], [], []
+    for plan in plans_raw:
+        if not isinstance(plan, dict):
+            continue
+        name = plan.get("planName")
+        if name and name not in names:
+            names.append(name)
+        details = plan.get("trainingPlanDetailsDTO") if isinstance(plan.get("trainingPlanDetailsDTO"), dict) else {}
+        summary = _no_none({"name": name, "training_plan_id": plan.get("trainingPlanId"),
+                            "classification": plan.get("trainingPlanClassification"), "training_type": details.get("trainingType")})
+        if summary:
+            plans.append(summary)
+        workouts += [_scheduled_workout(w) for w in plan.get("workoutScheduleSummaries") or [] if isinstance(w, dict)]
+    if not workouts:
+        return None
+    return _no_none({"date": calendar_date, "training_plans": names or None, "plans": plans or None,
+                     "count": len(workouts), "workouts": workouts})
+
+
+def _target(out: dict, step: dict, field: str, one: str, two: str, zone: str, prefix: str = "") -> None:
+    kind = step.get(field) if isinstance(step.get(field), dict) else {}
+    key = kind.get("workoutTargetTypeKey")
+    if not key or key == "no.target":
+        return
+    out[f"{prefix}target_type"] = key
+    if step.get(one) is not None:
+        out[f"{prefix}target_value_low"] = step[one]
+    if step.get(two) is not None:
+        out[f"{prefix}target_value_high"] = step[two]
+    if step.get(zone) is not None:
+        out[f"{prefix}target_zone"] = step[zone]
+
+
+def _workout_step(step: dict) -> dict:
+    end = step.get("endCondition") or {}
+    out = {"order": step.get("stepOrder"), "type": (step.get("stepType") or {}).get("stepTypeKey")}
+    if step.get("description"):
+        out["description"] = step["description"]
+    if end.get("conditionTypeKey"):
+        out["end_condition"] = end["conditionTypeKey"]
+    if step.get("endConditionValue"):
+        out["end_condition_value"] = step["endConditionValue"]
+    _target(out, step, "targetType", "targetValueOne", "targetValueTwo", "zoneNumber")
+    _target(out, step, "secondaryTargetType", "secondaryTargetValueOne", "secondaryTargetValueTwo", "secondaryZoneNumber", "secondary_")
+    for field, key, name in (("strokeType", "strokeTypeKey", "stroke_type"), ("equipmentType", "equipmentTypeKey", "equipment_type"),
+                             ("drillType", "drillTypeKey", "drill_type")):
+        if isinstance(step.get(field), dict) and step[field].get(key):
+            out[name] = step[field][key]
+    if step.get("category"):
+        out["category"] = step["category"]
+    if step.get("exerciseName"):
+        out["exercise_name"] = step["exerciseName"]
+    if step.get("weightValue") is not None:
+        out["weight_value"] = step["weightValue"]
+        if (step.get("weightUnit") or {}).get("unitKey"):
+            out["weight_unit"] = step["weightUnit"]["unitKey"]
+    if step.get("type") == "RepeatGroupDTO":
+        out["repeat_count"] = step.get("numberOfIterations")
+        if step.get("workoutSteps"):
+            out["steps"] = [_workout_step(x) for x in step["workoutSteps"]]
+            out["step_count"] = len(step["workoutSteps"])
+    return _no_none(out)
+
+
+def convert_workout(raw: dict) -> dict:
+    """Coach workout (fbt-adaptive endpoint) or library workout → get_workout_by_id's JSON."""
+    out = {"id": raw.get("workoutId"), "uuid": raw.get("workoutUuid"), "name": raw.get("workoutName"),
+           "sport": (raw.get("sportType") or {}).get("sportTypeKey"), "provider": raw.get("workoutProvider"),
+           "created_date": raw.get("createdDate"), "updated_date": raw.get("updatedDate")}
+    if raw.get("description"):
+        out["description"] = raw["description"]
+    duration = raw.get("estimatedDuration") or raw.get("estimatedDurationInSecs")
+    distance = raw.get("estimatedDistance") or raw.get("estimatedDistanceInMeters")
+    for key, value in (("estimated_duration_seconds", duration), ("estimated_distance_meters", distance),
+                       ("avg_training_speed_mps", raw.get("avgTrainingSpeed")), ("workout_type", raw.get("workoutPhrase")),
+                       ("training_effect_label", raw.get("trainingEffectLabel")),
+                       ("estimated_training_effect", raw.get("estimatedTrainingEffect"))):
+        if value:
+            out[key] = value
+    segments = raw.get("workoutSegments") or []
+    if segments:
+        out["segments"] = []
+        for seg in segments:
+            item = {"order": seg.get("segmentOrder"), "sport": (seg.get("sportType") or {}).get("sportTypeKey")}
+            if seg.get("estimatedDurationInSecs"):
+                item["estimated_duration_seconds"] = seg["estimatedDurationInSecs"]
+            if seg.get("estimatedDistanceInMeters"):
+                item["estimated_distance_meters"] = seg["estimatedDistanceInMeters"]
+            if seg.get("workoutSteps"):
+                item["steps"] = [_workout_step(x) for x in seg["workoutSteps"]]
+                item["step_count"] = len(seg["workoutSteps"])
+            out["segments"].append(_no_none(item))
+        out["segment_count"] = len(segments)
+    return _no_none(out)
 
 
 def _json_value(value):
@@ -261,26 +425,37 @@ def _register(folder: Path, name: str, doc, tool: str, args: dict, fetched: str,
     return True
 
 
+RAW_NOTE = "python-garminconnect 的原始回應；經緯度欄位在存檔前已移除"
+
+
 def _save_pair(folder, base, raw, converted, tool, args, fetched) -> bool:
     raw_name, name = f"{base}.raw.json", f"{base}.json"
-    added = _register(folder, raw_name, raw, f"gc:{tool}", args, fetched, "sync_raw")
+    added = _register(folder, raw_name, scrub(raw), f"gc:{tool}", args, fetched, "sync_raw", note=RAW_NOTE)
     _register(folder, name, converted, tool, args, fetched, "sync_converted", note=f"由 sync.py 從 {raw_name} 轉換")
     return added
 
 
 # ── Sync ───────────────────────────────────────────────────────────────
 
-def known_ids(data_dir: Path, tool: str) -> set:
+def known_ids(data_dir: Path, tool: str, capture=None, key="activity_id") -> set:
     ids = set()
     for manifest in (data_dir / "raw").glob("*/manifest.json"):
         for e in json.loads(manifest.read_text())["files"]:
-            if e["tool"] == tool and "activity_id" in e["args"]:
-                ids.add(str(e["args"]["activity_id"]))
+            if e["tool"] == tool and key in e["args"] and capture in (None, e["capture"]):
+                ids.add(str(e["args"][key]))
     return ids
 
 
+def unit_system(client):
+    try:
+        return client.get_unit_system()
+    except Exception:  # unknown: the weather converter then leaves the wind speed out
+        return None
+
+
 def sync(session: GarminSession, data_dir: Path, days: int = 14, log=print) -> dict:
-    """Fetch the last `days` days: activity list, then summary + weather + FIT for runs not yet saved."""
+    """Fetch the last `days` days: activity list, then summary + weather + FIT for runs not yet saved;
+    then the Garmin Coach plan from today on."""
     client = session.resume()
     if client is None:
         raise SyncError("還沒有登入 Garmin")
@@ -292,6 +467,7 @@ def sync(session: GarminSession, data_dir: Path, days: int = 14, log=print) -> d
     folder.mkdir(parents=True, exist_ok=True)
     tag = t.strftime("%H%M")
 
+    units = unit_system(client)
     raw_list = client.get_activities_by_date(start, end)
     _save_pair(folder, f"get_activities_by_date.{start}_{end}.{tag}", raw_list,
                convert_activities(raw_list, start, end), "get_activities_by_date",
@@ -299,7 +475,8 @@ def sync(session: GarminSession, data_dir: Path, days: int = 14, log=print) -> d
 
     runs = [a for a in raw_list if "running" in (_type_key(a.get("activityType")) or "")]
     have_fit = known_ids(data_dir, "get_activity_fit_messages")
-    have_summary = known_ids(data_dir, "get_activity")
+    # an MCP-era summary lacks Garmin's execution score, so runs without a synced one are fetched again
+    have_summary = known_ids(data_dir, "get_activity", capture="sync_converted")
     have_weather = known_ids(data_dir, "get_activity_weather")
     new = []
     for a in runs:
@@ -315,7 +492,7 @@ def sync(session: GarminSession, data_dir: Path, days: int = 14, log=print) -> d
                 log(f"  {aid} 沒有天氣資料（{type(e).__name__}）")
             else:
                 if raw:
-                    _save_pair(folder, f"get_activity_weather.{aid}", raw, convert_weather(raw, aid),
+                    _save_pair(folder, f"get_activity_weather.{aid}", raw, convert_weather(raw, aid, units),
                                "get_activity_weather", args, fetched)
         if str(aid) not in have_fit:
             from garminconnect import Garmin
@@ -327,5 +504,116 @@ def sync(session: GarminSession, data_dir: Path, days: int = 14, log=print) -> d
                       fetched, "sync_converted", note="由 sync.py 下載原始 FIT 後以 fitparse 解碼；已移除位置欄位")
             new.append(aid)
         log(f"  {aid} {a.get('activityName')}")
+    try:
+        coach = sync_coach(client, data_dir, folder, t.date(), fetched, tag, log)
+    except Exception as e:  # no Coach plan, or Garmin changed the endpoint: activities are still saved
+        log(f"  Coach 課表讀取失敗（{type(e).__name__}）")
+        coach = {"error": f"Coach 課表讀取失敗（{type(e).__name__}）"}
     return {"fetched_at": fetched, "range": [start, end], "activities": len(raw_list), "runs": len(runs),
-            "new_runs": new, "folder": folder.name}
+            "new_runs": new, "folder": folder.name, "coach": coach}
+
+
+def sync_coach(client, data_dir: Path, folder: Path, today: dt.date, fetched: str, tag: str, log=print) -> dict:
+    """Today's Garmin Coach window (today and the next days Garmin has generated, usually 7),
+    plus the steps of every workout in it.
+
+    Garmin does not keep past days in the window, so it is saved whenever it differs from the last
+    saved window for the same days; an unchanged window is not saved again."""
+    day = today.isoformat()
+    raw = client.query_garmin_graphql({"query": COACH_QUERY.format(date=day)})
+    window = convert_coach_window(raw, day)
+    if window is None:
+        return {"window": "none", "days": 0, "new_workouts": 0}
+    dates = sorted(w["date"] for w in window["workouts"])
+    previous = _latest_window(data_dir, dates)
+    if previous is not None and previous.get("workouts") == window["workouts"]:
+        status = "unchanged"
+    else:
+        _save_pair(folder, f"get_garmin_coach_workouts.{day}.{tag}", raw, window, "get_garmin_coach_workouts",
+                   {"calendar_date": day}, fetched)
+        status = "saved"
+    have = known_ids(data_dir, "get_workout_by_id", key="workout_id")
+    details = 0
+    for w in window["workouts"]:
+        wid = w.get("workout_uuid") or (str(w["workout_id"]) if w.get("workout_id") else None)
+        if w.get("is_rest_day") or not wid or wid in have:
+            continue
+        raw = client.connectapi(f"workout-service/fbt-adaptive/{wid}") if "-" in wid else client.get_workout_by_id(int(wid))
+        if raw:
+            _save_pair(folder, f"get_workout_by_id.{wid}", raw, convert_workout(raw), "get_workout_by_id",
+                       {"workout_id": wid}, fetched)
+            have.add(wid)
+            details += 1
+            log(f"  Coach {w['date']} {w.get('name')}")
+    return {"window": status, "days": len(dates), "first": dates[0], "last": dates[-1], "new_workouts": details}
+
+
+def _latest_window(data_dir: Path, dates: list):
+    """The last saved Coach window covering the same days."""
+    best = None
+    for manifest in (data_dir / "raw").glob("*/manifest.json"):
+        for e in json.loads(manifest.read_text())["files"]:
+            if e["tool"] != "get_garmin_coach_workouts":
+                continue
+            doc = json.loads((manifest.parent / e["file"]).read_text())
+            if sorted(w["date"] for w in doc.get("workouts", [])) == dates and (best is None or e["fetched_at"] > best[0]):
+                best = (e["fetched_at"], doc)
+    return best[1] if best else None
+
+
+def reconvert(folder: Path, units) -> list:
+    """Re-run the converters on a sync folder's saved raw replies (after a converter fix).
+
+    Raw files only lose latitude / longitude keys; converted files are rewritten. Both keep their
+    original fetched_at; manifest entries are replaced with the new sha256."""
+    sys_path = str(ROOT / "scripts")
+    import sys
+
+    if sys_path not in sys.path:
+        sys.path.insert(0, sys_path)
+    import add_snapshot
+
+    manifest = json.loads((folder / "manifest.json").read_text())
+    entries = {e["file"]: e for e in manifest["files"]}
+    changed = []
+    for raw_name, e in entries.items():
+        if e["capture"] != "sync_raw":
+            continue
+        raw = json.loads((folder / raw_name).read_text())
+        tool, args = e["tool"].removeprefix("gc:"), e["args"]
+        if tool == "get_activities_by_date":
+            converted = convert_activities(raw, args["start_date"], args["end_date"])
+        elif tool == "get_activity":
+            converted = convert_activity(raw)
+        elif tool == "get_activity_weather":
+            converted = convert_weather(raw, args["activity_id"], units)
+        elif tool == "get_garmin_coach_workouts":
+            converted = convert_coach_window(raw, args["calendar_date"])
+        elif tool == "get_workout_by_id":
+            converted = convert_workout(raw)
+        else:
+            continue
+        if converted is None:
+            continue
+        name = raw_name.removesuffix(".raw.json") + ".json"
+        for file, doc, capture, tool_name, note in (
+                (raw_name, scrub(raw), "sync_raw", e["tool"], RAW_NOTE),
+                (name, converted, "sync_converted", tool, f"由 sync.py 從 {raw_name} 轉換")):
+            text = json.dumps(doc, ensure_ascii=False, indent=2) + "\n"
+            path = folder / file
+            if path.read_text() != text:
+                path.write_text(text)
+                add_snapshot.add(path, tool_name, args, e["fetched_at"], capture, SERVER, note, replace=True)
+                changed.append(file)
+    return changed
+
+
+if __name__ == "__main__":
+    import argparse
+
+    p = argparse.ArgumentParser(description="Re-run sync.py's converters on saved raw replies")
+    p.add_argument("--reconvert", type=Path, required=True, help="a data/real/raw/<date>-sync folder")
+    p.add_argument("--units", choices=["metric", "statute_us"], required=True, help="the Garmin account's unit system")
+    a = p.parse_args()
+    for f in reconvert(a.reconvert, a.units):
+        print("✓", f)

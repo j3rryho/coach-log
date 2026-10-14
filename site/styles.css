@@ -1380,6 +1380,14 @@ a.pill {
   stroke-linecap: round;
 }
 
+.score-ring.warn .value {
+  stroke: var(--warn);
+}
+
+.score-ring.off .value {
+  stroke: var(--off);
+}
+
 .score-ring text {
   font-size: 21px;
   font-weight: 700;
@@ -1438,6 +1446,12 @@ a.pill {
   overflow-wrap: anywhere;
 }
 
+.garmin-score {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .score-big {
   font-size: 22px;
   font-weight: 700;
@@ -1471,6 +1485,17 @@ a.pill {
 .timeline .seg.rest,
 .swatch.rest {
   background: var(--line);
+}
+
+/* planned time that was never run: hatched, so it reads as "empty" rather than as a colour */
+.timeline .seg.miss,
+.swatch.miss {
+  background: repeating-linear-gradient(-45deg, var(--line) 0 3px, transparent 3px 6px);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.timeline-labels b.miss {
+  color: var(--off);
 }
 
 .timeline-labels {
@@ -1572,4 +1597,18 @@ details.source-note {
   padding: 14px 14px 14px 34px;
   font-size: 14px;
   color: var(--ink-2);
+}
+
+.check-list {
+  margin: 10px 0 0;
+}
+
+.check-list li {
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.check-list .pill {
+  margin-right: 4px;
 }

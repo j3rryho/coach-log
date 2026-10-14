@@ -1,10 +1,11 @@
 {
   "_about": "Coach Log 的規則參數（單一來源）。build.py 與 context_report.py 從這裡讀，不在程式裡寫死；改數字就改這裡，並調高 version。",
   "execution_score": {
-    "version": 1,
+    "version": 2,
     "reviewed": "2026-10-14",
-    "source": "Coach Log 自訂（未經文獻或 Garmin 校準）：每圈落在目標範圍內得 100；超出時，每超出範圍邊界 1% 扣 penalty_per_pct 分，偏快和偏慢都扣，最低 0。主課（間歇、節奏、有氧段）合計占 main_share，熱身、緩和、恢復合計占其餘；同一組內依計畫時間分配。",
+    "source": "Coach Log 自訂（未經文獻或 Garmin 校準）：每圈落在目標範圍內得 100；超出時，每超出範圍邊界 1% 扣 penalty_per_pct 分，偏快和偏慢都扣，最低 0。課表上沒有跑到的時間算 0 分（跑到計畫時間或距離的 complete_at 以上就算跑完）；有任何一圈超出或沒跑完時，最高 99 分。主課（間歇、節奏、有氧段）合計占 main_share，熱身、緩和、恢復合計占其餘；同一組內依計畫時間分配。",
     "penalty_per_pct": 5,
+    "complete_at": 0.95,
     "grades": [
       {
         "min": 90,
@@ -23,7 +24,7 @@
         "label": "偏離"
       }
     ],
-    "limits": "只比對每圈平均配速或心率是否落在手錶執行的課表目標內；不判斷訓練效果、不考慮天氣，也不是 Garmin 的 execution score。",
+    "limits": "只比對每圈平均配速或心率是否落在手錶執行的課表目標內，以及課表有沒有跑完；不判斷訓練效果、不考慮天氣。Garmin 自己的 execution score（directWorkoutComplianceScore）另外顯示，算法未公開，兩者不一定相同。",
     "main_share": 0.7,
     "main_kinds": [
       "active",

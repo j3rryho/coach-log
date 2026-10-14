@@ -9,6 +9,7 @@ Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 
     POST /api/garmin/mfa      {code}
     POST /api/garmin/logout
     POST /api/sync            fetch new Garmin data → rebuild → LINE message for each new scored run
+    GET  /api/line/check      read-only LINE checks: token, bot, whether each recipient is a friend, quota
     POST /api/line/test       send the latest scored run to LINE
     POST /api/ai/review       {activity_id} → Claude API review, checked and saved, then rebuild
     GET  /api/ai/prompt?activity_id=…  the same prompt as text, for your own AI subscription
@@ -88,6 +89,15 @@ def notify(site: dict, activity_ids) -> list:
     return sent
 
 
+def remember_line(sent: list, why: str) -> None:
+    if not sent:
+        return
+    state = load_state()
+    state["last_line"] = {"at": sync.stamp(sync.now_local()), "why": why,
+                          "results": [{"activity_id": s["activity_id"], "sent": s.get("sent"), "error": s.get("error")} for s in sent]}
+    save_state(state)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT / "site"), **kwargs)
@@ -122,6 +132,10 @@ class Handler(SimpleHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/api/status":
             return self.reply(200, self.status())
+        if url.path == "/api/line/check":
+            if not notify_line.configured():
+                return self.reply(400, {"error": "沒有設定 LINE_CHANNEL_ACCESS_TOKEN"})
+            return self.reply(200, notify_line.check(DATA))
         if url.path == "/api/ai/prompt":
             aid = (parse_qs(url.query).get("activity_id") or [""])[0]
             try:
@@ -153,7 +167,9 @@ class Handler(SimpleHTTPRequestHandler):
                 activity, _ = latest_scored(site)
                 if not activity:
                     return self.reply(400, {"error": "還沒有有執行分數的跑步"})
-                return self.reply(200, {"sent": notify(site, [activity["id"]])})
+                sent = notify(site, [activity["id"]])
+                remember_line(sent, "測試通知")
+                return self.reply(200, {"sent": sent})
             if path == "/api/ai/review":
                 return self.ai_review(self.json_body().get("activity_id"))
         except (sync.SyncError, notify_line.LineError, ai.AIError, build.BuildError) as e:
@@ -175,6 +191,7 @@ class Handler(SimpleHTTPRequestHandler):
                      "user_id_set": bool(os.environ.get("LINE_USER_ID")), "public_url": os.environ.get("COACH_LOG_PUBLIC_URL")},
             "ai": {"configured": ai.configured(), "model": ai.MODEL},
             "last_sync": load_state().get("last_sync"),
+            "last_line": load_state().get("last_line"),
         }
 
     def sync(self):
@@ -184,6 +201,7 @@ class Handler(SimpleHTTPRequestHandler):
             result = sync.sync(SESSION, DATA, log=lambda line: sys.stderr.write(line + "\n"))
             site = rebuild()
             result["notified"] = notify(site, result["new_runs"])
+            remember_line(result["notified"], "同步後通知")
             state = load_state()
             state["last_sync"] = result
             save_state(state)

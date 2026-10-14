@@ -1,6 +1,6 @@
 import { h, clear } from '../dom.js';
 import { stamp } from '../format.js';
-import { post } from '../api.js';
+import { post, get } from '../api.js';
 import { section } from './common.js';
 
 // 「同步」 page (server.py only): Garmin login, sync button, LINE and AI status.
@@ -30,7 +30,7 @@ export function renderSync(ctx) {
           { class: 'card plain-list' },
           h('li', {}, '只讀取 Garmin 資料，不修改、不刪除、不排課。'),
           h('li', {}, 'Garmin 密碼只在登入那一次送給 Garmin，不會存檔；本機只留登入憑證，檔案權限限本人帳號讀取（data/real/.secrets，不進 git，沒有另外加密）。'),
-          h('li', {}, '原始 FIT 檔裡的 GPS 位置在存檔前就刪掉。'),
+          h('li', {}, 'GPS 位置在存檔前就刪掉：FIT 檔的位置欄位，以及活動資料裡的起點、終點經緯度。'),
           h('li', {}, '伺服器只接受這台電腦（127.0.0.1）的連線。')
         )
       )
@@ -107,7 +107,7 @@ function syncBlock(server) {
       const r = await post('api/sync');
       const sent = (r.notified ?? []).filter((n) => n.sent).length;
       const failed = (r.notified ?? []).find((n) => n.error);
-      out.textContent = `完成：${r.activities} 筆活動、${r.runs} 筆跑步，新增 ${r.new_runs.length} 筆跑步的詳細資料` +
+      out.textContent = `完成：${r.activities} 筆活動、${r.runs} 筆跑步，新增 ${r.new_runs.length} 筆跑步的詳細資料；${coachText(r.coach)}` +
         (sent ? `；LINE 已送出 ${sent} 則` : '') + (failed ? `；LINE 失敗：${failed.error}` : '') + '。重新載入中…';
       setTimeout(() => location.reload(), 1200);
     } catch (err) {
@@ -120,17 +120,29 @@ function syncBlock(server) {
     h(
       'div',
       { class: 'card' },
-      h('p', { style: 'margin-top:0' }, '讀取最近 14 天的活動；新的跑步會下載 FIT 檔算執行分數，並傳 LINE 通知。'),
+      h('p', { style: 'margin-top:0' }, '讀取最近 14 天的活動，和今天起的 Garmin Coach 課表（Garmin 通常給 7 天）；新的跑步會下載 FIT 檔算執行分數，並傳 LINE 通知。'),
+      h('p', { class: 'note' }, 'Garmin 不保留已經過去的課表，查不回來；所以每天同步一次，課表有變才會另存一份。'),
       button,
-      last && h('p', { class: 'note' }, `上次同步 ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料。`),
+      last && h('p', { class: 'note' }, `上次同步 ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料；${coachText(last.coach)}。`),
       !server.garmin.logged_in && h('p', { class: 'note' }, '先登入 Garmin 才能同步。'),
       out
     )
   );
 }
 
+/** 「Coach 課表 10/14–10/20 已更新，新增 6 堂課的內容」 */
+function coachText(coach) {
+  if (!coach) return 'Coach 課表：這次沒有讀取';
+  if (coach.error) return coach.error;
+  if (coach.window === 'none') return 'Coach 課表：Garmin 沒有回傳課表（沒有進行中的 Coach 計畫？）';
+  const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  const word = { saved: '已更新', unchanged: '沒有變動' }[coach.window];
+  return `Coach 課表 ${md(coach.first)}–${md(coach.last)} ${word}` + (coach.new_workouts ? `，新增 ${coach.new_workouts} 堂課的內容` : '');
+}
+
 function lineBlock(server) {
   const out = message();
+  const checkOut = h('div', { role: 'status', 'aria-live': 'polite' });
   const line = server.line;
   return section(
     'LINE 通知',
@@ -145,12 +157,61 @@ function lineBlock(server) {
         out.textContent = '傳送中…';
         try {
           const { sent } = await post('api/line/test');
-          out.textContent = sent.map((s) => s.error ?? `已送出（${s.sent}）`).join('；');
+          out.textContent = sent.map((s) => s.error ?? `LINE 已收下（${s.sent}）。收下不代表已送到手機：沒收到的話按「檢查 LINE 設定」。`).join('；');
         } catch (err) { out.textContent = err.message; }
       } }, '用最近一次跑步傳測試通知'),
-      h('p', { class: 'note' }, '手錶會顯示通知的前兩行（分數與一句話）；要在 Garmin Connect 的智慧通知開啟 LINE。',
+      line.configured && h('button', { class: 'chip', type: 'button', onclick: async () => {
+        clear(checkOut).append(h('p', { class: 'note' }, '檢查中…（不會傳訊息）'));
+        try { clear(checkOut).append(checkResult(await get('api/line/check'))); } catch (err) { clear(checkOut).append(h('p', { class: 'note' }, err.message)); }
+      } }, '檢查 LINE 設定（不傳訊息）'),
+      out,
+      server.last_line && h('p', { class: 'note' }, `上次${server.last_line.why} ${stamp(server.last_line.at)}：`,
+        server.last_line.results.map((r) => r.error ?? `LINE 已收下（${r.sent}）`).join('；')),
+      checkOut,
+      h('p', { class: 'note' }, '手錶會顯示通知的前兩行（分數與一句話）。',
         line.public_url ? '' : ' 沒有設定 COACH_LOG_PUBLIC_URL，所以訊息裡沒有「看詳細」按鈕。'),
-      out
+      watchChecklist()
+    )
+  );
+}
+
+const RECIPIENT = {
+  friend: (r) => [h('span', { class: 'pill ok' }, '是好友'), ` ${r.name ?? ''}`],
+  not_friend: () => [h('span', { class: 'pill off' }, '不是好友'), ' 你還沒把這個官方帳號加為好友（或封鎖了它），LINE 會收下訊息但不會送到你手機。'],
+  bad_format: () => [h('span', { class: 'pill off' }, 'ID 格式不對'), ' user ID 應該是 U 開頭、33 個字元，在 LINE Developers 的 Basic settings 最下面「Your user ID」。'],
+};
+
+function checkResult(c) {
+  if (c.token !== 'ok') return h('p', { class: 'note' }, h('span', { class: 'pill off' }, '金鑰無效'), ` ${c.token}`);
+  const lonely = !c.recipients.some((r) => r.status === 'friend');
+  return h(
+    'ul',
+    { class: 'plain-list check-list' },
+    h('li', {}, h('span', { class: 'pill ok' }, '金鑰有效'), ` 官方帳號：${c.bot.name}（${c.bot.basic_id}）`,
+      lonely && c.bot.add_friend_url ? [' ', h('a', { href: c.bot.add_friend_url, target: '_blank', rel: 'noopener' }, '用手機打開這個連結加好友')] : null),
+    c.recipients.length
+      ? c.recipients.map((r) => h('li', {}, `${r.source}（末四碼 ${r.id_tail}）：`, ...(RECIPIENT[r.status]?.(r) ?? [h('span', { class: 'pill off' }, '查不到'), ` ${r.status}`])))
+      : h('li', {}, h('span', { class: 'pill warn' }, '沒有收件人'), ' 沒有設定 LINE_USER_ID，訊息會廣播給所有好友。'),
+    c.quota && h('li', {}, c.quota.error ? `本月用量：查不到（${c.quota.error}）`
+      : `本月已送 ${c.quota.used} 則` + (c.quota.type === 'limited' ? `，上限 ${c.quota.limit} 則` : '') +
+        (c.quota.type === 'limited' && c.quota.used >= c.quota.limit ? '：已用完，這個月傳不出去了' : '。'))
+  );
+}
+
+/** Phone → watch: the part of the path the server cannot see. */
+function watchChecklist() {
+  return h(
+    'details',
+    { class: 'how' },
+    h('summary', {}, '手機有收到、手錶沒有？依序檢查'),
+    h(
+      'ol',
+      { class: 'note' },
+      h('li', {}, '先看手機的 LINE：和這個官方帳號的聊天室裡有沒有「Coach Log · 跑後回報」。沒有的話，問題在 LINE 這一段，先按上面的「檢查 LINE 設定」。'),
+      h('li', {}, '有訊息但手機沒跳通知：iPhone「設定 → 通知 → LINE」要允許通知；LINE 裡這個聊天室沒有關閉提醒；專注模式／勿擾沒有開著。'),
+      h('li', {}, '手機有跳通知、手錶沒有：Garmin Connect App 的智慧型通知要開，手錶和手機的藍牙要連著。'),
+      h('li', {}, '手錶本身沒有開勿擾或睡眠模式。'),
+      h('li', {}, '改完設定後，回這頁按「用最近一次跑步傳測試通知」再試一次。')
     )
   );
 }

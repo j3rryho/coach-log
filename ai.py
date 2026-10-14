@@ -29,6 +29,7 @@ SYSTEM = """你是跑步訓練紀錄網站 Coach Log 的解說員，用台灣正
 - 只能使用使用者訊息裡列出的數值；每個數字都必須照列出的格式寫，不能自己換算、四捨五入或推估新的數字。
 - 每一句觀察都要在 evidence 欄位列出它用到的數值 id。
 - 執行分數與「在目標內／比課表快」等判定是程式算的，你負責用白話解釋它代表什麼。
+- 課表沒有跑到的時間算 0 分；Garmin 自己的執行分數（若有列出）算法未公開，不要猜它怎麼算，也不要說兩個分數哪個對。
 - Garmin 不公開排課理由；說到這堂課的目的時，要寫明是推論。
 - 不做醫療判斷，不推論受傷或疾病；不改 Garmin Coach 的課表；不用身體組成解釋這次表現。
 - 語氣像教練的簡短筆記：summary 一到兩句，points 二到四點，next 零到兩點（下一次可以怎麼做）。"""
@@ -83,13 +84,25 @@ def evidence_items(site: dict, activity_id) -> list:
 
     add("score", "執行分數（%）", "execution", "score", execution["score"], f"{execution['score']}%")
     add("grade", "執行分數等級", "execution", "grade", execution["grade"])
+    add("garmin_score", "Garmin 自己的執行分數（%，算法未公開）", "execution", "garmin_score", execution.get("garmin_score"),
+        f"{execution['garmin_score']}%" if execution.get("garmin_score") is not None else None)
     for k, st in enumerate(execution["steps"]):
         if st["status"] in ("rest", "open"):
             continue
         i = st["index"]
         add(f"s{i}_status", f"{st['label']} 判定", "execution", f"steps[{k}].status", st["status"],
             {"in": "在目標內", "fast": "比課表快", "slow": "比課表慢", "high": "心率偏高", "low": "心率偏低",
-             "mixed": "時快時慢", "missing": "沒有跑到"}[st["status"]])
+             "mixed": "時快時慢" if st["target"]["type"] == "pace" else "心率時高時低", "missing": "沒有跑到",
+             "partial": "沒跑完"}[st["status"]])
+        if st.get("off_laps"):
+            add(f"s{i}_laps", f"{st['label']} 圈數", "execution", f"steps[{k}].laps", st["laps"])
+            add(f"s{i}_off", f"{st['label']} 超出目標的圈數", "execution", f"steps[{k}].off_laps", st["off_laps"])
+        if st["status"] == "partial":
+            if st.get("reps_done") is not None:
+                add(f"s{i}_done", f"{st['label']} 跑完的趟數", "execution", f"steps[{k}].reps_done", st["reps_done"])
+            else:
+                add(f"s{i}_done", f"{st['label']} 跑完的比例", "execution", f"steps[{k}].completion", st["completion"],
+                    f"{round(st['completion'] * 100)}%")
         add(f"s{i}_score", f"{st['label']} 分數", "execution", f"steps[{k}].score", st["score"], f"{st['score']:g}")
         step = analysis["steps"][i]
         actual, target = step["actual"] or {}, step["planned"]["target"] or {}
