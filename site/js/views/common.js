@@ -5,6 +5,8 @@ const CAPTURE = {
   mcp_result_file: 'MCP 回應原檔',
   transcribed: 'MCP 回應轉存',
   synthetic: '示範資料（合成）',
+  sync_raw: '網頁同步：Garmin 原始回應',
+  sync_converted: '網頁同步：由原始回應轉換',
 };
 
 export function captureLabel(capture) {
@@ -18,13 +20,27 @@ export function formatArgs(args) {
 }
 
 /** "來源：tool(args) · 10/5 12:10 · sha256 …" for deterministic data. */
+const COMPASS = { n: '北', nne: '北北東', ne: '東北', ene: '東北東', e: '東', ese: '東南東', se: '東南', sse: '南南東',
+  s: '南', ssw: '南南西', sw: '西南', wsw: '西南西', w: '西', wnw: '西北西', nw: '西北', nnw: '北北西' };
+
+/** Temperature, humidity, dew point and wind together, as Garmin's station reported them. */
+export function weatherText(w) {
+  const parts = [];
+  if (w.temp_c != null) parts.push(`${w.temp_c}°C`);
+  if (w.humidity != null) parts.push(`濕度 ${w.humidity}%`);
+  if (w.dew_point_c != null) parts.push(`露點 ${w.dew_point_c}°C`);
+  if (w.wind_kmh != null) parts.push(`${COMPASS[(w.wind_from ?? '').toLowerCase()] ?? ''}風 ${w.wind_kmh} km/h`);
+  return parts.join(' · ');
+}
+
+/** Where the numbers came from: collapsed by default so tool calls don't crowd the page. */
 export function sourceNote(ctx, refs, label = '來源') {
   const list = [refs].flat().filter(Boolean);
   if (!list.length) return null;
   return h(
-    'p',
-    { class: 'note' },
-    `${label}：`,
+    'details',
+    { class: 'note source-note' },
+    h('summary', {}, `${label}（${list.length} 份原始資料）`),
     list.map((ref, i) => {
       const src = ctx.sources.get(ref);
       return [

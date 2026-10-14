@@ -681,7 +681,7 @@ def execution_score(analysis, weather, rules) -> dict | None:
     for lap in analysis["laps"]:
         if lap["workout_step"] is not None:
             laps_by_step.setdefault(lap["workout_step"], []).append(lap)
-    steps = []
+    steps, lap_side = [], {}
     for step in analysis["steps"]:
         if step["kind"] in ("repeat", "rest") or not step["planned"]:
             if step["kind"] == "rest" and step["planned"]:
@@ -708,6 +708,7 @@ def execution_score(analysis, weather, rules) -> dict | None:
             value = lap["speed_mps"] if target["type"] == "pace" else lap["avg_hr"]
             low, high = (target["low_mps"], target["high_mps"]) if target["type"] == "pace" else (target["low"], target["high"])
             score, side = _lap_score(value, low, high, cfg["penalty_per_pct"])
+            lap_side[lap["n"]] = side
             if score is not None:
                 scored.append((score, lap["time_s"] or 1))
                 sides.append(side)
@@ -759,13 +760,32 @@ def execution_score(analysis, weather, rules) -> dict | None:
         headline = f"課表完成了，但 {main_off[0]['label']}{word}" if main_off[0]["label"][0].isdigit() else f"課表完成了，但{main_off[0]['label']}{word}"
     else:
         headline = "主課照表完成，" + "、".join(st["label"] for st in steps if st["status"] not in ("in", "rest", "open")) + "偏離目標"
+    # chronological blocks, one per lap, for the timeline (sprint, rest, sprint, rest, …)
+    kinds = {st["index"]: st["kind"] for st in analysis["steps"]}
+    by_index = {st["index"]: st for st in steps}
+    segments = []
+    for lap in analysis["laps"]:
+        i = lap["workout_step"]
+        if i is None or i not in kinds:
+            continue
+        st = by_index.get(i)
+        side = lap_side.get(lap["n"])
+        if kinds[i] == "rest" or not st or st["status"] == "open" or side is None:
+            status = "rest"
+        elif side == "in":
+            status = "in"
+        else:
+            target = st["target"]["type"]
+            status = {("pace", "above"): "fast", ("pace", "below"): "slow", ("hr", "above"): "high", ("hr", "below"): "low"}[(target, side)]
+        segments.append({"step": i, "label": st["label"] if st else "休息", "status": status, "seconds": lap["time_s"]})
     sky = weather_sentence(weather)
     summary = "；".join(good + attention) + "。" + (f"當天 {sky}。" if sky else "")
     return {
         "score": score, "grade": grade, "rule_version": cfg["version"], "basis": "fit_workout",
         "workout": analysis["workout"]["name"],
+        "main_share": cfg["main_share"], "penalty_per_pct": cfg["penalty_per_pct"],
         "headline": headline, "summary": summary, "good": good, "attention": attention, "weather": sky,
-        "steps": steps, "in_range_laps": sum(st.get("in_range", 0) for st in steps),
+        "steps": steps, "segments": segments, "in_range_laps": sum(st.get("in_range", 0) for st in steps),
         "scored_laps": sum(st["laps"] for st in steps if st.get("score") is not None),
     }
 

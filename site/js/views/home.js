@@ -13,6 +13,7 @@ import {
   weekday,
 } from '../format.js';
 import { insightKindPill, layer, pairingPill, sourceNote, taggedSection } from './common.js';
+import { noScoreCard, scoreCard, scorePill } from './score.js';
 
 const FILTERS = [
   ['all', '全部'],
@@ -28,7 +29,7 @@ export function renderHome(ctx) {
   return {
     title: '',
     // reminders are mostly about data freshness and coverage, so they follow the runner's own content
-    node: h('div', {}, demoBanner(ctx), hero(ctx, today), week(ctx, today), weekly(ctx), log(ctx), alerts(ctx)),
+    node: h('div', {}, demoBanner(ctx), latestRun(ctx), hero(ctx, today), week(ctx, today), weekly(ctx), log(ctx), alerts(ctx)),
   };
 }
 
@@ -36,6 +37,15 @@ function demoBanner(ctx) {
   if (ctx.site.dataset.kind !== 'demo') return null;
   return h('div', { class: 'banner', role: 'note' }, '目前顯示的是示範資料：合成、去識別化，不是真實訓練紀錄，也不是真實的跑前預測。',
     ctx.site.dataset.scenario ? ` 情境：${ctx.site.dataset.scenario}（基準時間 ${stamp(ctx.site.as_of)}）。` : '');
+}
+
+// ── Latest run (execution score, version A) ────────────────────────────
+
+function latestRun(ctx) {
+  const run = ctx.site.activities.find((a) => a.kind === 'run');
+  if (!run) return null;
+  const execution = ctx.site.details[String(run.id)]?.execution;
+  return execution ? scoreCard(run, execution) : noScoreCard(run);
 }
 
 // ── Today + race ───────────────────────────────────────────────────────
@@ -333,7 +343,7 @@ function entry(ctx, a) {
         (a.pairing.basis.includes('fit_embedded_workout_only')
           ? h('span', { class: 'pill', title: '沒有 Coach 課前快照，只有 FIT 內嵌（手錶執行）的課表' }, '只有 FIT 課表')
           : h('span', { class: 'pill', title: '這天沒有 Coach 課表快照；不推定為休息日或輕鬆跑' }, '課表未知')),
-      !insight && a.has_analysis && h('span', { class: 'pill' }, '可逐步對照'),
+      ctx.site.details[String(a.id)]?.execution && scorePill(ctx.site.details[String(a.id)].execution),
       !a.type_known && h('span', { class: 'pill warn', title: `Garmin 類型 ${a.type}` }, '類型未知'),
       a.race && h('span', { class: 'pill warn' }, '比賽')
     )

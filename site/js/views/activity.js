@@ -3,6 +3,8 @@ import { bpm, clock, dayLabel, garminLabel, km, pace, span, stamp, timeOfDay } f
 import { insightKindPill, layer, layerLegend, pairingDetail, sourceNote, taggedSection, targetText } from './common.js';
 import { insightTabs, sources } from './insight.js';
 import { lapChart } from './chart.js';
+import { scoreTimeline } from './score.js';
+import { weatherText } from './common.js';
 
 const STEP_NAME = {
   warmup: '熱身',
@@ -32,6 +34,7 @@ export function renderActivity(ctx, id) {
       back(),
       header(a, detail),
       stats(a),
+      detail.execution ? scoreTimeline(detail.execution) : null,
       insight || analysis?.workout ? layerLegend(['raw', 'calc', 'ai', 'personal']) : null,
       pairingBlock(ctx, a),
       insight ? coachBlock(ctx, insight) : null,
@@ -70,7 +73,7 @@ function header(a, detail) {
       s?.training_effect_label && h('span', { class: 'pill' }, `${garminLabel(s.training_effect_label)} ${s.training_effect.toFixed(1)}`),
       s?.training_load && h('span', {}, `訓練負荷（Training Load）${Math.round(s.training_load)}`),
       s?.rpe && h('span', { style: 'display:inline-flex;gap:6px;align-items:center' }, layer('personal'), `自覺強度（RPE）${s.rpe}/10`),
-      w && h('span', {}, `${w.temp_c}°C · 露點 ${w.dew_point_c}°C · 濕度 ${w.humidity}%`)
+      w && h('span', {}, weatherText(w))
     )
   );
 }

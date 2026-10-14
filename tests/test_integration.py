@@ -513,8 +513,11 @@ class EvenSplits(unittest.TestCase):
         self.assertTrue(all(r["even_splits"] is None and r["title"] for r in races))
 
 
+_LAP_N = iter(range(1, 10_000))
+
+
 def _lap(step, speed=None, hr=None, time_s=60):
-    return {"workout_step": step, "speed_mps": speed, "avg_hr": hr, "time_s": time_s}
+    return {"n": next(_LAP_N), "workout_step": step, "speed_mps": speed, "avg_hr": hr, "time_s": time_s}
 
 
 def _step(index, kind, target, duration_s=60, repeat=None, actual=None):
@@ -550,12 +553,18 @@ class ExecutionScore(unittest.TestCase):
     def test_main_set_carries_its_share_however_short(self):
         cfg = self.rules["execution_score"]
         steps = [_step(0, "warmup", PACE, 900), _step(1, "interval", PACE, 10, repeat=7), _step(2, "cooldown", PACE, 600)]
-        laps = [_lap(0, 3.5, time_s=900)] + [_lap(1, 4.2, time_s=10)] * 7 + [_lap(2, 3.5, time_s=600)]
+        laps = [_lap(0, 3.5, time_s=900)] + [_lap(1, 4.2, time_s=10) for _ in range(7)] + [_lap(2, 3.5, time_s=600)]
         e = build.execution_score(self.analysis(steps, laps), None, self.rules)
         main = next(st for st in e["steps"] if st["kind"] == "interval")
         self.assertAlmostEqual(main["weight"], cfg["main_share"])
         self.assertEqual(e["score"], int(cfg["main_share"] * main["score"] + (1 - cfg["main_share"]) * 100 + 0.5))  # half up
         self.assertEqual(main["label"], "7 趟節奏跑")
+
+    def test_timeline_segments_follow_lap_order(self):
+        steps = [_step(0, "interval", PACE, 10, repeat=2), _step(1, "rest", None, 60, repeat=2)]
+        laps = [_lap(0, 4.2, time_s=10), _lap(1, 1.0), _lap(0, 3.5, time_s=10), _lap(1, 1.0)]
+        e = build.execution_score(self.analysis(steps, laps), None, self.rules)
+        self.assertEqual([seg["status"] for seg in e["segments"]], ["fast", "rest", "in", "rest"])
 
     def test_planned_step_without_laps_counts_as_missing(self):
         e = build.execution_score(self.analysis([_step(0, "warmup", PACE), _step(1, "active", PACE)], [_lap(0, 3.5)]), None, self.rules)
