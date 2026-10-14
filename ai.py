@@ -175,6 +175,8 @@ def generate(site: dict, activity_id, insights_dir: Path) -> Path:
     except anthropic.RateLimitError:
         raise AIError("Claude API 使用量達到上限，稍後再試") from None
     except anthropic.APIStatusError as e:
+        if "credit" in str(e).lower():
+            raise AIError("Claude API 帳戶沒有額度（credit）：請先在 Claude Console 儲值，或改用「複製提示到你的 AI」") from None
         raise AIError(f"Claude API 回應錯誤（{e.status_code}）") from None
     except anthropic.APIConnectionError:
         raise AIError("連不到 Claude API") from None

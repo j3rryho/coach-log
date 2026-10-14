@@ -13,10 +13,14 @@ const SCHEMA_VERSION = 3;
 const DATASETS = ['real', 'demo'];
 const app = document.getElementById('app');
 
-/** ?data=demo selects the dataset; real and demo are separate files and never mixed. */
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+/** ?data=demo selects the dataset; real and demo are separate files and never mixed.
+ *  A copy served from anywhere but this computer carries only the demo data, so it opens on it. */
 function datasetFromUrl() {
   const value = new URLSearchParams(location.search).get('data');
-  return DATASETS.includes(value) ? value : 'real';
+  if (DATASETS.includes(value)) return value;
+  return LOCAL_HOSTS.includes(location.hostname) ? 'real' : 'demo';
 }
 
 export function datasetHref(kind, hash = location.hash) {
