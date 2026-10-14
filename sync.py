@@ -468,6 +468,19 @@ def known_ids(data_dir: Path, tool: str, capture=None, key="activity_id") -> set
     return ids
 
 
+def auto_sync_due(state: dict, now: dt.datetime, minutes: int = 15) -> bool:
+    """Automatic sync is on and `minutes` have passed since the last sync *or attempt* (so a
+    failing sync, e.g. Garmin rate limiting, is retried every `minutes`, not every check)."""
+    auto = state.get("auto_sync") or {}
+    if not auto.get("enabled"):
+        return False
+    times = [t for t in ((state.get("last_sync") or {}).get("fetched_at"), auto.get("last_attempt")) if t]
+    if not times:
+        return True
+    last = max(dt.datetime.fromisoformat(t) for t in times)
+    return now - last >= dt.timedelta(minutes=auto.get("minutes", minutes))
+
+
 def unit_system(client):
     try:
         return client.get_unit_system()

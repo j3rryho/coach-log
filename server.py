@@ -9,6 +9,9 @@ Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 
     POST /api/garmin/mfa      {code}
     POST /api/garmin/logout
     POST /api/sync            fetch new Garmin data → rebuild → LINE message for each new scored run
+    GET  /api/ai/check        Claude API key: format checks + one free call (models list)
+    POST /api/ai/key          {key} → checked, then saved to .env.local (never shown again)
+    POST /api/sync/auto       {enabled} → sync every 15 minutes while the server runs; LINE goes out on its own
     GET  /api/line/check      read-only LINE checks: token, bot, whether each recipient is a friend, quota
     POST /api/line/test       send the latest scored run to LINE
     POST /api/line/broadcast  send it to every friend of the bot (demo: the room adds the bot first)
@@ -39,12 +42,15 @@ sys.path.insert(0, str(ROOT))
 
 import ai  # noqa: E402
 import build  # noqa: E402
+import envfile  # noqa: E402
 import notify_line  # noqa: E402
 import sync  # noqa: E402
 
 DATA = ROOT / "data" / "real"
 STATE = DATA / ".secrets" / "server_state.json"
 LOCK = threading.Lock()  # one sync / rebuild at a time
+ENV_FILE = ROOT / ".env.local"
+AUTO_MINUTES = 15
 SESSION = sync.GarminSession(DATA)
 
 
@@ -100,6 +106,46 @@ def remember_line(sent: list, why: str) -> None:
     save_state(state)
 
 
+def run_sync(why: str) -> dict:
+    """Fetch from Garmin, rebuild, push LINE for new scored runs. The caller holds LOCK."""
+    result = sync.sync(SESSION, DATA, log=lambda line: sys.stderr.write(line + "\n"))
+    site = rebuild()
+    result["notified"] = notify(site, result["new_runs"])
+    result["trigger"] = why
+    remember_line(result["notified"], f"{why}後通知")
+    state = load_state()
+    state["last_sync"] = result
+    save_state(state)
+    return result
+
+
+def auto_sync_loop(stop: threading.Event) -> None:
+    """While the server runs: every minute, sync if automatic sync is on and due."""
+    while not stop.wait(60):
+        state = load_state()
+        if not sync.auto_sync_due(state, sync.now_local(), AUTO_MINUTES):
+            continue
+        try:
+            logged_in = SESSION.client is not None or SESSION.has_tokens()
+        except OSError:
+            logged_in = False
+        if not logged_in or not LOCK.acquire(blocking=False):
+            continue
+        try:
+            state.setdefault("auto_sync", {})["last_attempt"] = sync.stamp(sync.now_local())
+            save_state(state)
+            run_sync("自動同步")
+            state = load_state()
+            state["auto_sync"].pop("last_error", None)
+            save_state(state)
+        except Exception as e:  # keep the loop alive; show the reason on the page
+            state = load_state()
+            state.setdefault("auto_sync", {})["last_error"] = f"{sync.stamp(sync.now_local())} {type(e).__name__}: {e}"[:300]
+            save_state(state)
+        finally:
+            LOCK.release()
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT / "site"), **kwargs)
@@ -134,6 +180,8 @@ class Handler(SimpleHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/api/status":
             return self.reply(200, self.status())
+        if url.path == "/api/ai/check":
+            return self.reply(200, ai.check_key())
         if url.path == "/api/line/check":
             if not notify_line.configured():
                 return self.reply(400, {"error": "沒有設定 LINE_CHANNEL_ACCESS_TOKEN"})
@@ -168,6 +216,18 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(200, {"status": "ok"})
             if path == "/api/sync":
                 return self.sync()
+            if path == "/api/sync/auto":
+                state = load_state()
+                state.setdefault("auto_sync", {}).update(enabled=bool(self.json_body().get("enabled")), minutes=AUTO_MINUTES)
+                save_state(state)
+                return self.reply(200, {"auto_sync": state["auto_sync"]})
+            if path == "/api/ai/key":
+                key = (self.json_body().get("key") or "").strip()
+                result = ai.check_key(key)
+                if result["problems"] or result["api"] != "ok":
+                    return self.reply(400, {"error": "；".join(result["problems"]) or result["api"], "check": result})
+                envfile.save(ENV_FILE, "ANTHROPIC_API_KEY", key)
+                return self.reply(200, {"saved": True, "tail": result["tail"]})
             if path == "/api/line/test":
                 site = json.loads(build.default_out("real").read_text())
                 activity, _ = latest_scored(site)
@@ -211,20 +271,14 @@ class Handler(SimpleHTTPRequestHandler):
             "ai": {"configured": ai.configured(), "model": ai.MODEL},
             "last_sync": load_state().get("last_sync"),
             "last_line": load_state().get("last_line"),
+            "auto_sync": {**(load_state().get("auto_sync") or {}), "minutes": AUTO_MINUTES},
         }
 
     def sync(self):
         if not LOCK.acquire(blocking=False):
             return self.reply(409, {"error": "同步正在進行中"})
         try:
-            result = sync.sync(SESSION, DATA, log=lambda line: sys.stderr.write(line + "\n"))
-            site = rebuild()
-            result["notified"] = notify(site, result["new_runs"])
-            remember_line(result["notified"], "同步後通知")
-            state = load_state()
-            state["last_sync"] = result
-            save_state(state)
-            return self.reply(200, result)
+            return self.reply(200, run_sync("手動同步"))
         finally:
             LOCK.release()
 
@@ -280,6 +334,8 @@ def main(argv=None) -> int:
     print(f"  LINE：{'已設定' if notify_line.configured() else '未設定（LINE_CHANNEL_ACCESS_TOKEN）'}　"
           f"AI：{'已設定' if ai.configured() else '未設定（ANTHROPIC_API_KEY）'}")
     try:
+        stop = threading.Event()
+        threading.Thread(target=auto_sync_loop, args=(stop,), daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass

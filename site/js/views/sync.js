@@ -145,11 +145,31 @@ function syncBlock(server) {
       h('p', { style: 'margin-top:0' }, '讀取最近 14 天的活動，和今天起的 Garmin Coach 課表（Garmin 通常給 7 天）；新的跑步會下載 FIT 檔算執行分數，並傳 LINE 通知。'),
       h('p', { class: 'note' }, 'Garmin 不保留已經過去的課表，查不回來；所以每天同步一次，課表有變才會另存一份。'),
       button,
-      last && h('p', { class: 'note' }, `上次同步 ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料；${coachText(last.coach)}。`),
+      autoSync(server),
+      last && h('p', { class: 'note' }, `上次${last.trigger ?? '同步'} ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料；${coachText(last.coach)}。`),
       !server.garmin.logged_in && h('p', { class: 'note' }, '先登入 Garmin 才能同步。'),
       out
     )
   );
+}
+
+/** Opt-in: the server syncs every 15 minutes while it runs, and LINE goes out without anyone pressing a button. */
+function autoSync(server) {
+  const auto = server.auto_sync ?? {};
+  const out = h('span', { class: 'note', role: 'status', 'aria-live': 'polite' });
+  const box = h('input', { type: 'checkbox', checked: Boolean(auto.enabled), onchange: async () => {
+    try {
+      const r = await post('api/sync/auto', { enabled: box.checked });
+      out.textContent = r.auto_sync.enabled ? `已開啟：伺服器開著時，每 ${auto.minutes} 分鐘自動同步一次。` : '已關閉。';
+    } catch (err) {
+      out.textContent = err.message;
+      box.checked = !box.checked;
+    }
+  } });
+  return h('div', { class: 'auto-sync' },
+    h('label', {}, box, ` 自動同步（每 ${auto.minutes ?? 15} 分鐘）：跑完不用開網頁，有新的跑步就自動算分數、傳 LINE`),
+    ' ', out,
+    auto.last_error && h('p', { class: 'note' }, `上次自動同步失敗：${auto.last_error}`));
 }
 
 /** 「Coach 課表 10/14–10/20 已更新，新增 6 堂課的內容」 */
@@ -247,14 +267,45 @@ function watchChecklist() {
 }
 
 function aiBlock(server) {
+  const out = h('div', { role: 'status', 'aria-live': 'polite' });
+  const status = h('p', { style: 'margin-top:0' });
+  const showStatus = (configured, tail) => clear(status).append(...(
+    configured
+      ? [h('span', { class: 'pill ok' }, '已設定'), ` 活動頁與課表頁的「產生 AI 解說」會呼叫 Claude API（${server.ai.model}）${tail ? `；金鑰末四碼 ${tail}` : ''}。`]
+      : [h('span', { class: 'pill' }, '未設定'), ' 沒有 Claude API 金鑰時，仍可「複製提示到你的 AI」，貼到你自己的 Claude、ChatGPT 或 Gemini。']));
+  showStatus(server.ai.configured);
+  const check = h('button', { class: 'chip', type: 'button', onclick: async () => {
+    clear(out).append(h('p', { class: 'note' }, '檢查中…（只列出模型清單，不花額度）'));
+    try {
+      const r = await get('api/ai/check');
+      const ok = r.api === 'ok';
+      clear(out).append(h('p', { class: 'note' },
+        h('span', { class: ['pill', ok ? 'ok' : 'off'] }, ok ? '金鑰有效' : '有問題'), ' ',
+        r.tail ? `末四碼 ${r.tail}、長度 ${r.length}。` : '',
+        [...r.problems, r.api && r.api !== 'ok' ? r.api : null].filter(Boolean).join('；') || '格式正確，Claude API 驗證成功。'));
+    } catch (err) { clear(out).append(h('p', { class: 'note' }, err.message)); }
+  } }, '檢查 Claude API 金鑰（不花額度）');
+  const key = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, 'aria-label': 'Claude API key', placeholder: 'sk-ant-…' });
+  const form = h('form', { class: 'form-row', onsubmit: async (e) => {
+    e.preventDefault();
+    clear(out).append(h('p', { class: 'note' }, '驗證中…'));
+    try {
+      const r = await post('api/ai/key', { key: key.value });
+      key.value = '';
+      showStatus(true, r.tail);
+      clear(out).append(h('p', { class: 'note' }, h('span', { class: 'pill ok' }, '已儲存'), ' 驗證成功，已寫入這台電腦的 .env.local，現在就能用。'));
+    } catch (err) { clear(out).append(h('p', { class: 'note' }, err.message)); }
+  } }, key, h('button', { class: 'chip', type: 'submit' }, '驗證並儲存'));
   return section(
-    'AI 回顧',
+    'AI 解說',
     h(
       'div',
       { class: 'card' },
-      server.ai.configured
-        ? h('p', { style: 'margin-top:0' }, h('span', { class: 'pill ok' }, '已設定'), ` 活動頁的「產生 AI 回顧」會呼叫 Claude API（${server.ai.model}）。`)
-        : h('p', { style: 'margin-top:0' }, h('span', { class: 'pill' }, '未設定'), ' 沒有 Claude API 金鑰時，活動頁仍可「複製提示到你的 AI」，貼到你自己的 Claude、ChatGPT 或 Gemini。'),
+      status,
+      h('div', { class: 'chips' }, check),
+      h('p', { class: 'note' }, '更換金鑰：到 Claude Console 的 API Keys 建立一把，貼在下面。會先驗證，通過才存進這台電腦的 .env.local（不進 git），網頁之後只顯示末四碼。'),
+      form,
+      out,
       h('p', { class: 'note' }, '分數與總結是程式算的，不需要 AI。AI 只拿到程式算好的數字；它寫的每個數字都要和程式的值一致，引用也會再核對一次，不一致就不發布。')
     )
   );

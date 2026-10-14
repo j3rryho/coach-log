@@ -65,6 +65,44 @@ def configured() -> bool:
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
+def key_problems(key: str) -> list:
+    """What is visibly wrong with an API key string (without revealing it)."""
+    if not key:
+        return ["沒有設定 ANTHROPIC_API_KEY"]
+    problems = []
+    if key != key.strip() or " " in key:
+        problems.append("前後或中間有空白")
+    if any(c in key for c in "\"'“”‘’"):
+        problems.append("含有引號（文字編輯可能把直引號換成彎引號）")
+    elif not key.isascii():
+        problems.append("含有英數字以外的字元")
+    if not key.strip().startswith("sk-ant-"):
+        problems.append("開頭不是 sk-ant-（請從 Claude Console 的 API Keys 建立）")
+    return problems
+
+
+def check_key(key=None) -> dict:
+    """Format checks plus one free call (list models); the key itself is never returned."""
+    key = os.environ.get("ANTHROPIC_API_KEY", "") if key is None else key
+    out = {"tail": key.strip()[-4:] if key else None, "length": len(key), "problems": key_problems(key), "api": None}
+    if not key or out["problems"]:
+        return out
+    import anthropic
+
+    try:
+        anthropic.Anthropic(api_key=key.strip()).models.list(limit=1)
+        out["api"] = "ok"
+    except anthropic.AuthenticationError:
+        out["api"] = "金鑰無效（401）：請到 Claude Console 重新建立一把 API key"
+    except anthropic.PermissionDeniedError:
+        out["api"] = "這把金鑰沒有權限（403）"
+    except anthropic.APIConnectionError:
+        out["api"] = "連不到 Claude API"
+    except anthropic.APIStatusError as e:
+        out["api"] = f"Claude API 回應錯誤（{e.status_code}）"
+    return out
+
+
 def _pace(seconds) -> str:
     total = int(seconds + 0.5)
     return f"{total // 60}:{total % 60:02d}/km"

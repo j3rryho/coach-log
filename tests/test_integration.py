@@ -19,6 +19,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import build  # noqa: E402
+import envfile  # noqa: E402
 import context_report  # noqa: E402
 import safecalc  # noqa: E402
 import ai  # noqa: E402
@@ -963,6 +964,40 @@ class Highlights(unittest.TestCase):
         self.assertEqual(texts[2], "距離上次量測 5 天。")
         stale = build.body_highlights(body, dt.date(2026, 12, 31), self.rules)
         self.assertEqual(stale[2]["tone"], "warn")
+
+
+class KeysAndAutoSync(unittest.TestCase):
+    """The sync page's key form and the automatic sync timer (no network)."""
+
+    def test_saving_a_key_keeps_the_other_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Path(tmp) / ".env.local"
+            env.write_text("export LINE_USER_ID=U123\nexport ANTHROPIC_API_KEY=old\n")
+            environ = {}
+            envfile.save(env, "ANTHROPIC_API_KEY", "sk-ant-new_key-1", environ)
+            self.assertEqual(env.read_text(), "export LINE_USER_ID=U123\nexport ANTHROPIC_API_KEY=sk-ant-new_key-1\n")
+            self.assertEqual(environ["ANTHROPIC_API_KEY"], "sk-ant-new_key-1")
+            self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises(ValueError):
+                envfile.save(env, "ANTHROPIC_API_KEY", "sk-ant-x; rm -rf ~", environ)
+
+    def test_key_problems_name_what_is_wrong(self):
+        self.assertEqual(ai.key_problems("sk-ant-api03-abc"), [])
+        self.assertIn("含有引號", ai.key_problems("“sk-ant-api03-abc”")[0])
+        self.assertTrue(any("空白" in p for p in ai.key_problems(" sk-ant-api03-abc")))
+        self.assertTrue(any("sk-ant-" in p for p in ai.key_problems("abc123")))
+        self.assertEqual(ai.check_key("")["problems"], ["沒有設定 ANTHROPIC_API_KEY"])
+
+    def test_auto_sync_waits_after_a_sync_or_a_failed_attempt(self):
+        now = dt.datetime(2026, 10, 15, 9, 0, tzinfo=ai.TZ)
+        self.assertFalse(sync.auto_sync_due({}, now))
+        on = {"auto_sync": {"enabled": True}}
+        self.assertTrue(sync.auto_sync_due(on, now))
+        recent = dict(on, last_sync={"fetched_at": "2026-10-15T08:50+08:00"})
+        self.assertFalse(sync.auto_sync_due(recent, now))
+        self.assertTrue(sync.auto_sync_due(recent, now + dt.timedelta(minutes=5)))
+        failing = {"auto_sync": {"enabled": True, "last_attempt": "2026-10-15T08:55+08:00"}, "last_sync": {"fetched_at": "2026-10-15T07:00+08:00"}}
+        self.assertFalse(sync.auto_sync_due(failing, now))  # retried every 15 minutes, not every check
 
 
 class FakeGarminModule:
