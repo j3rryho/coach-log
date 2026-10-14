@@ -71,6 +71,7 @@ const SHOTS = [
   ['shot-body-timing', '#/body', 'desktop', SEC('量測時段')],
   ['shot-body-mobile', '#/body', 'mobile', `return document.querySelector('main');`, 1400],
   ['shot-mobile-plan', '#/plan/2026-10-08', 'mobile', `return document.querySelector('main');`, 844],
+  ['shot-mobile-home', '#/', 'mobile', `return document.querySelector('main');`, 844],  // Day 2 cover
 ];
 const VIEWPORTS = {
   desktop: { width: 1280, height: 900, deviceScaleFactor: 2, mobile: false },
