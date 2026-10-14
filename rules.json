@@ -1,0 +1,55 @@
+{
+  "_about": "Coach Log 的規則參數（單一來源）。build.py 與 context_report.py 從這裡讀，不在程式裡寫死；改數字就改這裡，並調高 version。",
+  "execution_score": {
+    "version": 1,
+    "reviewed": "2026-10-14",
+    "source": "Coach Log 自訂（未經文獻或 Garmin 校準）：每圈落在目標範圍內得 100；超出時，每超出範圍邊界 1% 扣 penalty_per_pct 分，偏快和偏慢都扣，最低 0。主課（間歇、節奏、有氧段）合計占 main_share，熱身、緩和、恢復合計占其餘；同一組內依計畫時間分配。",
+    "penalty_per_pct": 5,
+    "grades": [
+      {
+        "min": 90,
+        "label": "優秀"
+      },
+      {
+        "min": 75,
+        "label": "良好"
+      },
+      {
+        "min": 60,
+        "label": "尚可"
+      },
+      {
+        "min": 0,
+        "label": "偏離"
+      }
+    ],
+    "limits": "只比對每圈平均配速或心率是否落在手錶執行的課表目標內；不判斷訓練效果、不考慮天氣，也不是 Garmin 的 execution score。",
+    "main_share": 0.7,
+    "main_kinds": [
+      "active",
+      "interval",
+      "other"
+    ],
+    "support_kinds": [
+      "warmup",
+      "cooldown",
+      "recovery"
+    ],
+    "main_labels": {
+      "Sprint": "衝刺",
+      "Tempo": "節奏跑",
+      "Base": "有氧跑",
+      "Threshold": "閾值跑",
+      "Anaerobic": "無氧間歇",
+      "VO2 Max": "高強度間歇",
+      "Long Run": "長跑",
+      "Recovery": "恢復跑",
+      "Hill Repeats": "爬坡",
+      "Speed": "速度課"
+    }
+  },
+  "context": {
+    "inbody_stale_after_days": 30,
+    "missing_snapshot_lookback_days": 14
+  }
+}

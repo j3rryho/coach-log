@@ -305,12 +305,10 @@ class ContextReport(unittest.TestCase):
             self.assertIn("2026-10-07", coach["reason"])
             self.assertEqual(rule(site, "CL-PLAN-01")["status"], "disabled")
 
-    def test_historical_weather_is_not_a_forecast(self):
+    def test_heat_rule_is_removed_and_weather_is_raw(self):
         site = build.build(DEMO, "demo", log=QUIET)
-        self.assertEqual(source(site, "weather_forecast")["status"], "missing")
-        env = rule(site, "CL-ENV-01")
-        self.assertEqual(env["status"], "disabled")
-        self.assertIn("歷史天氣", env["reason"])
+        self.assertNotIn("CL-ENV-01", {r["id"] for r in site["context"]["rules"]})
+        self.assertNotIn("weather_forecast", {s["id"] for s in site["context"]["sources"]})
 
     def test_inbody_rule_does_not_explain_performance(self):
         site = build.build(DEMO, "demo", log=QUIET)
@@ -513,6 +511,73 @@ class EvenSplits(unittest.TestCase):
             races = d.build()["races"]
         self.assertTrue(races)
         self.assertTrue(all(r["even_splits"] is None and r["title"] for r in races))
+
+
+def _lap(step, speed=None, hr=None, time_s=60):
+    return {"workout_step": step, "speed_mps": speed, "avg_hr": hr, "time_s": time_s}
+
+
+def _step(index, kind, target, duration_s=60, repeat=None, actual=None):
+    return {"index": index, "kind": kind, "planned": {"duration_s": duration_s, "distance_m": None, "repeat": repeat, "target": target},
+            "actual": actual or {"pace_s_per_km": 300, "avg_hr": 140}}
+
+
+PACE = {"type": "pace", "low_mps": 3.0, "high_mps": 4.0, "fast_s_per_km": 250, "slow_s_per_km": 333.33}
+
+
+class ExecutionScore(unittest.TestCase):
+    """Deterministic score from lap averages; parameters from rules.json."""
+
+    rules = build.load_rules()
+
+    def analysis(self, steps, laps):
+        return {"workout": {"name": "Tempo"}, "steps": steps, "laps": laps}
+
+    def test_every_lap_in_range_scores_100(self):
+        e = build.execution_score(self.analysis([_step(0, "warmup", PACE), _step(1, "active", PACE)],
+                                                [_lap(0, 3.5), _lap(1, 3.2)]), None, self.rules)
+        self.assertEqual((e["score"], e["grade"], e["headline"]), (100, "優秀", "照課表完成"))
+
+    def test_faster_than_target_is_penalised_like_slower(self):
+        cfg = self.rules["execution_score"]
+        fast = build.execution_score(self.analysis([_step(0, "active", PACE)], [_lap(0, 4.2)]), None, self.rules)
+        slow = build.execution_score(self.analysis([_step(0, "active", PACE)], [_lap(0, 3.0 * 0.95)]), None, self.rules)
+        self.assertEqual(fast["score"], round(100 - cfg["penalty_per_pct"] * 5))  # 5% beyond the fast edge
+        self.assertEqual(fast["score"], slow["score"])
+        self.assertEqual(fast["steps"][0]["status"], "fast")
+        self.assertIn("比課表快", fast["headline"])
+
+    def test_main_set_carries_its_share_however_short(self):
+        cfg = self.rules["execution_score"]
+        steps = [_step(0, "warmup", PACE, 900), _step(1, "interval", PACE, 10, repeat=7), _step(2, "cooldown", PACE, 600)]
+        laps = [_lap(0, 3.5, time_s=900)] + [_lap(1, 4.2, time_s=10)] * 7 + [_lap(2, 3.5, time_s=600)]
+        e = build.execution_score(self.analysis(steps, laps), None, self.rules)
+        main = next(st for st in e["steps"] if st["kind"] == "interval")
+        self.assertAlmostEqual(main["weight"], cfg["main_share"])
+        self.assertEqual(e["score"], int(cfg["main_share"] * main["score"] + (1 - cfg["main_share"]) * 100 + 0.5))  # half up
+        self.assertEqual(main["label"], "7 趟節奏跑")
+
+    def test_planned_step_without_laps_counts_as_missing(self):
+        e = build.execution_score(self.analysis([_step(0, "warmup", PACE), _step(1, "active", PACE)], [_lap(0, 3.5)]), None, self.rules)
+        self.assertEqual(e["steps"][1]["status"], "missing")
+        self.assertEqual(e["headline"], "有段落沒有跑到")
+
+    def test_no_workout_or_no_targets_gives_no_score(self):
+        self.assertIsNone(build.execution_score({"workout": None, "steps": [], "laps": []}, None, self.rules))
+        self.assertIsNone(build.execution_score(self.analysis([_step(0, "active", None)], [_lap(0, 3.5)]), None, self.rules))
+
+    def test_summary_reports_all_four_weather_items(self):
+        weather = {"temp_c": 23.3, "humidity": 93, "dew_point_c": 22.2, "wind_kmh": 6, "wind_from": "e"}
+        e = build.execution_score(self.analysis([_step(0, "active", PACE)], [_lap(0, 3.5)]), weather, self.rules)
+        self.assertIn("23.3°C、濕度 93%、露點 22.2°C、東風 6 km/h", e["summary"])
+
+    def test_demo_runs_carry_a_score_and_a_line_text(self):
+        site = build.build(DEMO, "demo", log=QUIET)
+        scored = [d["execution"] for d in site["details"].values() if d.get("execution")]
+        self.assertTrue(scored)
+        for e in scored:
+            self.assertTrue(0 <= e["score"] <= 100)
+            self.assertIn(f"{e['score']}%｜{e['grade']}", e["line_text"])
 
 
 class Outputs(unittest.TestCase):

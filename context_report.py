@@ -7,7 +7,9 @@ HEAD f835ea8 plus uncommitted work as of 2026-10-06; the files below were not co
   - training_advisor/evidence/registry.py  each rule carries an id, version, source and review date
   - training_advisor/domain/rules/body.py  R-BIO-01 (InBody noise band) → CL-BIO-01 here
 No code was copied verbatim; none of its 18 rules is enabled as-is. Pace adjustments, heat
-prescriptions, nutrition, injury and load prescriptions are deliberately not ported.
+prescriptions, nutrition, injury and load prescriptions are deliberately not ported. The heat
+reminder (CL-ENV-01, from R-ENV-01's dew-point tiers) was removed on 2026-10-14: weather is
+shown as raw temperature, humidity, dew point and wind, without tiers.
 
 Every rule only reads the built site data and appends reminders. It never edits a Coach
 workout, a snapshot or any computed value (tests check this).
@@ -16,8 +18,13 @@ workout, a snapshot or any computed value (tests check this).
 from __future__ import annotations
 
 import datetime as dt
+import json
+from pathlib import Path
 
-STALE_AFTER_DAYS_INBODY = 30
+# thresholds live in rules.json (the one place rule parameters are set)
+_CONTEXT = json.loads((Path(__file__).resolve().parent / "rules.json").read_text())["context"]
+STALE_AFTER_DAYS_INBODY = _CONTEXT["inbody_stale_after_days"]
+LOOKBACK_DAYS = _CONTEXT["missing_snapshot_lookback_days"]
 
 # audience: "runner" reminders appear on the home page; "system" ones explain how the site
 # reads the data (UUID changes, missing snapshots) and are listed only on the sources page.
@@ -50,7 +57,7 @@ RULES = [
         "id": "CL-DATA-04", "version": 1, "title": "跑步日沒有課表快照", "audience": "system",
         "requires": {"activities": {"ok", "stale", "partial"}},
         "source": {"kind": "principle", "text": "Coach API 只回傳當週；沒在當天擷取的日子，課表永久缺失。沒有快照不等於休息日或輕鬆跑。"},
-        "limits": "只看最近 14 天。",
+        "limits": f"只看最近 {LOOKBACK_DAYS} 天。",
         "reviewed": "2026-10-06",
     },
     {
@@ -58,14 +65,6 @@ RULES = [
         "requires": {"coach_plan": {"ok"}},
         "source": {"kind": "principle", "text": "課前解說要在跑步前、依當天的課表快照產生，才算課前。"},
         "limits": "需要今天擷取的課表；快照過期時停用，避免對舊版本下結論。",
-        "reviewed": "2026-10-06",
-    },
-    {
-        "id": "CL-ENV-01", "version": 1, "title": "熱天提醒", "audience": "runner",
-        "requires": {"weather_forecast": {"ok"}},
-        "source": {"kind": "ported", "text": "training-advisor R-ENV-01（露點分級）的提醒概念；配速放寬處方不移植。",
-                   "ported_from": "training-advisor/training_advisor/domain/rules/environment.py（未提交）"},
-        "limits": "只會提醒「熱」，不調整課表或配速。",
         "reviewed": "2026-10-06",
     },
     {
@@ -137,10 +136,6 @@ def source_status(site: dict, now: dt.datetime) -> list:
                            f"{len(with_fit)}／{len(runs)} 筆跑步有 FIT 內嵌課表；其餘只有摘要。",
                            checks=[f"有 FIT 課表 {len(with_fit)} 筆"]))
 
-    historical = sum(1 for s in site["sources"] if s["tool"] == "get_activity_weather")
-    out.append(_source("weather_forecast", "天氣預報", "missing",
-                       f"沒有預報來源。現有 {historical} 份是活動當下的歷史天氣（get_activity_weather），不能當作未來預報。"))
-
     body = site.get("body")
     if not body or not body["latest"]:
         out.append(_source("inbody", "InBody 身體組成", "missing", "沒有 InBody 量測快照。"))
@@ -197,7 +192,7 @@ def _evaluate(rule_id: str, site: dict, now: dt.datetime, sources: dict) -> list
                        [p["snapshot_id"]])
                 for p in site["pairings"] if "fit_steps_differ" in p["issues"] or "fit_name_differs" in p["issues"]]
     if rule_id == "CL-DATA-04":
-        since = (now.date() - dt.timedelta(days=14)).isoformat()
+        since = (now.date() - dt.timedelta(days=LOOKBACK_DAYS)).isoformat()
         missing = [p for p in site["pairings"] if p["activity_id"] and "no_snapshot_for_date" in p["issues"] and p["date"] >= since]
         if not missing:
             return []
@@ -209,8 +204,6 @@ def _evaluate(rule_id: str, site: dict, now: dt.datetime, sources: dict) -> list
             return []
         has = any(i["meta"]["kind"] == "pre_run" and i["meta"].get("date") == today for i in site["insights"])
         return [] if has else [_alert("info", f"今天的 {snaps[day['snapshot_id']]['name']} 還沒有課前解說。", [day["snapshot_id"]])]
-    if rule_id == "CL-ENV-01":
-        return []  # unreachable while no forecast source exists; kept so the disabled state is visible
     if rule_id == "CL-BIO-01":
         body = site["body"]
         daily = [d for d in body["daily"] if d.get("percent_body_fat") is not None]

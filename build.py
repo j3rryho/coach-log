@@ -34,6 +34,7 @@ import context_report
 import safecalc
 
 ROOT = Path(__file__).resolve().parent
+RULES_FILE = ROOT / "rules.json"  # score parameters and rule thresholds: the one place they are set
 SITE_DATA = ROOT / "site" / "data"  # one folder per dataset, so real and demo never overwrite each other
 
 SCHEMA_VERSION = 3
@@ -330,6 +331,10 @@ def activity_details(snaps: Snapshots, activity_ids) -> dict:
                 "dew_point_c": w.get("dew_point"),
                 "feels_like_c": w.get("apparent_temperature"),
                 "humidity": w.get("humidity_percent"),
+                "wind_kmh": w.get("wind_speed"),
+                "wind_from": w.get("wind_direction_compass"),
+                "wind_deg": w.get("wind_direction_degrees"),
+                "station": w.get("station_name"),
                 "src": weather[0]["ref"],
             }
         if detail:
@@ -618,6 +623,171 @@ def even_splits(distance_m, goal_time_s, every_m=SPLIT_EVERY_M):
     if any(b <= a for a, b in zip(times, times[1:])):
         return None  # a goal too short to give each checkpoint its own second is not a usable goal
     return {"basis": "goal_time_even_pace", "pace_s_per_km": round(goal / (distance / 1000), 1), "points": points}
+
+
+def load_rules(path: Path = RULES_FILE) -> dict:
+    return json.loads(path.read_text())
+
+
+STEP_LABEL = {"warmup": "熱身", "cooldown": "緩和", "recovery": "恢復", "active": "主課", "interval": "主課", "other": "主課"}
+COMPASS_ZH = {"n": "北", "nne": "北北東", "ne": "東北", "ene": "東北東", "e": "東", "ese": "東南東", "se": "東南", "sse": "南南東",
+              "s": "南", "ssw": "南南西", "sw": "西南", "wsw": "西南西", "w": "西", "wnw": "西北西", "nw": "西北", "nnw": "北北西"}
+
+
+def clock_pace(seconds) -> str:
+    if not seconds:
+        return "—"
+    total = int(seconds + 0.5)
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def _lap_score(value, low, high, penalty):
+    """100 inside [low, high]; outside, `penalty` points per 1% beyond the nearer edge (both directions)."""
+    if value is None:
+        return None, None
+    if value > high:
+        return max(0.0, 100 - penalty * (value - high) / high * 100), "above"
+    if value < low:
+        return max(0.0, 100 - penalty * (low - value) / low * 100), "below"
+    return 100.0, "in"
+
+
+def weather_sentence(weather):
+    """Temperature, humidity, dew point and wind together (any of them may be missing)."""
+    if not weather:
+        return None
+    parts = []
+    if weather.get("temp_c") is not None:
+        parts.append(f"{weather['temp_c']:g}°C")
+    if weather.get("humidity") is not None:
+        parts.append(f"濕度 {weather['humidity']}%")
+    if weather.get("dew_point_c") is not None:
+        parts.append(f"露點 {weather['dew_point_c']:g}°C")
+    if weather.get("wind_kmh") is not None:
+        direction = COMPASS_ZH.get((weather.get("wind_from") or "").lower(), "")
+        parts.append(f"{direction}風 {weather['wind_kmh']} km/h" if direction else f"風速 {weather['wind_kmh']} km/h")
+    return "、".join(parts) or None
+
+
+def execution_score(analysis, weather, rules) -> dict | None:
+    """Score how closely the run followed the workout the watch executed (FIT-embedded plan).
+
+    Deterministic, from lap averages only; parameters come from rules.json. None when the run
+    has no workout with targets (then the page says there is no plan to compare against)."""
+    if not analysis or not analysis.get("workout"):
+        return None
+    cfg = rules["execution_score"]
+    laps_by_step = {}
+    for lap in analysis["laps"]:
+        if lap["workout_step"] is not None:
+            laps_by_step.setdefault(lap["workout_step"], []).append(lap)
+    steps = []
+    for step in analysis["steps"]:
+        if step["kind"] in ("repeat", "rest") or not step["planned"]:
+            if step["kind"] == "rest" and step["planned"]:
+                steps.append({"index": step["index"], "kind": "rest", "label": "休息", "status": "rest", "score": None,
+                              "planned_s": (step["planned"]["duration_s"] or 0) * (step["planned"]["repeat"] or 1)})
+            continue
+        target = step["planned"]["target"]
+        repeat = step["planned"]["repeat"] or 1
+        label = STEP_LABEL.get(step["kind"], "主課")
+        if step["kind"] in cfg["main_kinds"]:
+            label = cfg["main_labels"].get(analysis["workout"]["name"], label)
+        if repeat > 1:
+            label = f"{repeat} 趟{label}"
+        laps = laps_by_step.get(step["index"], [])
+        planned_s = (step["planned"]["duration_s"] or sum(l["time_s"] or 0 for l in laps)) * repeat
+        entry = {"index": step["index"], "kind": step["kind"], "label": label, "planned_s": planned_s, "laps": len(laps),
+                 "target": target, "actual": step["actual"]}
+        if not target:
+            entry.update(status="open", score=None)  # no target: shown, not scored
+            steps.append(entry)
+            continue
+        scored, sides = [], []
+        for lap in laps:
+            value = lap["speed_mps"] if target["type"] == "pace" else lap["avg_hr"]
+            low, high = (target["low_mps"], target["high_mps"]) if target["type"] == "pace" else (target["low"], target["high"])
+            score, side = _lap_score(value, low, high, cfg["penalty_per_pct"])
+            if score is not None:
+                scored.append((score, lap["time_s"] or 1))
+                sides.append(side)
+        if not scored:
+            entry.update(status="missing", score=0.0)
+        else:
+            entry["score"] = round(sum(sc * t for sc, t in scored) / sum(t for _, t in scored), 1)
+            off = [x for x in sides if x != "in"]
+            if not off:
+                entry["status"] = "in"
+            elif len(set(off)) == 1 and len(off) * 2 >= len(sides):
+                fast = off[0] == "above"
+                entry["status"] = ("fast" if fast else "slow") if target["type"] == "pace" else ("high" if fast else "low")
+            else:
+                entry["status"] = "mixed"
+            entry["in_range"] = sides.count("in")
+        steps.append(entry)
+    scored = [st for st in steps if st.get("score") is not None]
+    if not scored:
+        return None
+    # main set and support steps each get a fixed share; inside a group, planned time decides
+    groups = {"main": [st for st in scored if st["kind"] in cfg["main_kinds"]],
+              "support": [st for st in scored if st["kind"] not in cfg["main_kinds"]]}
+    shares = {"main": cfg["main_share"], "support": 1 - cfg["main_share"]}
+    if not groups["main"] or not groups["support"]:
+        shares = {k: 1.0 if groups[k] else 0.0 for k in groups}
+    total = 0.0
+    for key, group in groups.items():
+        time = sum(st["planned_s"] for st in group) or 1
+        for st in group:
+            st["weight"] = round(shares[key] * st["planned_s"] / time, 3)
+            total += st["weight"] * st["score"]
+    score = int(total + 0.5)
+    grade = next(g["label"] for g in cfg["grades"] if score >= g["min"])
+    good, attention = [], []
+    for st in steps:
+        if st["status"] in ("rest", "open"):
+            continue
+        phrase = _step_phrase(st)
+        (good if st["status"] == "in" else attention).append(phrase)
+    main = [st for st in steps if st["kind"] in ("active", "interval", "other") and st["status"] not in ("rest", "open")]
+    main_off = [st for st in main if st["status"] != "in"]
+    if not attention:
+        headline = "照課表完成"
+    elif any(st["status"] == "missing" for st in steps):
+        headline = "有段落沒有跑到"
+    elif main_off:
+        word = {"fast": "跑得比課表快", "slow": "跑得比課表慢", "high": "心率比課表高", "low": "心率比課表低"}.get(main_off[0]["status"], "沒有落在目標內")
+        headline = f"課表完成了，但 {main_off[0]['label']}{word}" if main_off[0]["label"][0].isdigit() else f"課表完成了，但{main_off[0]['label']}{word}"
+    else:
+        headline = "主課照表完成，" + "、".join(st["label"] for st in steps if st["status"] not in ("in", "rest", "open")) + "偏離目標"
+    sky = weather_sentence(weather)
+    summary = "；".join(good + attention) + "。" + (f"當天 {sky}。" if sky else "")
+    return {
+        "score": score, "grade": grade, "rule_version": cfg["version"], "basis": "fit_workout",
+        "workout": analysis["workout"]["name"],
+        "headline": headline, "summary": summary, "good": good, "attention": attention, "weather": sky,
+        "steps": steps, "in_range_laps": sum(st.get("in_range", 0) for st in steps),
+        "scored_laps": sum(st["laps"] for st in steps if st.get("score") is not None),
+    }
+
+
+def _step_phrase(st) -> str:
+    target, actual = st["target"], st["actual"] or {}
+    if st["status"] == "missing":
+        return f"{st['label']}沒有跑到"
+    if target["type"] == "pace":
+        detail = f"平均 {clock_pace(actual.get('pace_s_per_km'))}/km，目標 {clock_pace(target['fast_s_per_km'])}–{clock_pace(target['slow_s_per_km'])}"
+    else:
+        detail = f"平均心率 {round(actual.get('avg_hr') or 0)}，目標 {target['low']}–{target['high']}"
+    words = {"in": "在目標內", "fast": "比課表快", "slow": "比課表慢", "high": "心率偏高", "low": "心率偏低", "mixed": "時快時慢"}
+    return f"{st['label']}{words[st['status']]}（{detail}）"
+
+
+def line_text(activity, execution) -> str:
+    """The notification text (also LINE's altText, which the watch shows)."""
+    date = f"{int(activity['date'][5:7])}/{int(activity['date'][8:10])}"
+    head = f"{date} {execution.get('workout') or activity['name']}　執行分數 {execution['score']}%｜{execution['grade']}"
+    first = (execution["attention"] or execution["good"] or [""])[0]
+    return f"{head}\n{execution['headline']}。{first}。"
 
 
 def weekly_summary(activities: list, limit=WEEKS_IN_SUMMARY) -> list:
@@ -1135,6 +1305,12 @@ def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
     by_id = {str(a["id"]): a for a in activities}
     detail_ids = {a["id"] for a in activities} & {e["args"].get("activity_id") for e in snaps.entries}
     details = activity_details(snaps, sorted(detail_ids))
+    rules = load_rules()
+    for aid, detail in details.items():
+        execution = execution_score(detail.get("analysis"), detail.get("weather"), rules)
+        if execution and aid in by_id:
+            execution["line_text"] = line_text(by_id[aid], execution)
+            detail["execution"] = execution
     snapshots = workout_snapshots(snaps)
     snapshot_index = {s["id"]: s for s in snapshots}
     pairings = pair_activities(activities, snapshots, details, as_of.date().isoformat())

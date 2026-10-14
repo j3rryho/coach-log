@@ -11,3 +11,6 @@ site/data/
 # decks edited by hand in the project root (screenshots contain real data)
 /coachlog-deck*.pptx
 /coachlog-deck*.pdf
+
+# project virtualenv for the sync server (python-garminconnect, fitparse)
+.venv/
