@@ -11,6 +11,41 @@ import { renderSync } from './views/sync.js';
 import { status as serverStatus } from './api.js';
 
 const SCHEMA_VERSION = 3;
+const THEMES = [['auto', '◐ 自動', '跟系統'], ['light', '☀ 淺色', '淺色'], ['dark', '☾ 深色', '深色']];
+
+/** 自動 → 淺色 → 深色, remembered in this browser when it can be (the page works the same when it cannot). */
+function setupTheme() {
+  const button = document.getElementById('theme');
+  let current = 'auto';
+  try {
+    const saved = localStorage.getItem('coachlog-theme');
+    if (saved === 'light' || saved === 'dark') current = saved;
+  } catch {
+    // private window or blocked storage: follow the system
+  }
+  const apply = () => {
+    if (current === 'auto') delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = current;
+    const [, label, words] = THEMES.find(([key]) => key === current);
+    button.textContent = label;
+    button.title = `顏色主題：${words}（點一下切換）`;
+    button.setAttribute('aria-label', `顏色主題：${words}，點一下切換`);
+  };
+  button.addEventListener('click', () => {
+    current = THEMES[(THEMES.findIndex(([key]) => key === current) + 1) % THEMES.length][0];
+    try {
+      if (current === 'auto') localStorage.removeItem('coachlog-theme');
+      else localStorage.setItem('coachlog-theme', current);
+    } catch {
+      // not remembered; it still applies now
+    }
+    apply();
+  });
+  apply();
+  button.hidden = false;
+}
+setupTheme();
+
 const DATASETS = ['real', 'demo'];
 const app = document.getElementById('app');
 

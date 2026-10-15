@@ -214,6 +214,23 @@ def run_dynamics(fit_doc: dict):
     return out
 
 
+def load_profile(data_dir: Path):
+    """Measurements the runner entered by hand (data/<dataset>/profile.json), e.g. lab ventilatory thresholds.
+    Not Garmin data and not a snapshot; the glossary shows them next to Garmin's zones, nothing is computed
+    from them. Only whole-number heart rates between 60 and 230 are kept; None when there is nothing usable."""
+    path = data_dir / "profile.json"
+    if not path.exists():
+        return None
+    lab = json.loads(path.read_text()).get("lab") or {}
+    bpm = {k: lab[k] for k in ("vt1_bpm", "vt2_bpm", "max_hr_bpm")
+           if isinstance(lab.get(k), int) and not isinstance(lab.get(k), bool) and 60 <= lab[k] <= 230}
+    if "vt1_bpm" in bpm and "vt2_bpm" in bpm and bpm["vt1_bpm"] >= bpm["vt2_bpm"]:
+        raise BuildError(f"{path}: vt1_bpm must be below vt2_bpm")
+    if not bpm:
+        return None
+    return {"lab": {**bpm, "date": lab.get("date"), "source": lab.get("source"), "max_hr_note": lab.get("max_hr_note")}}
+
+
 HR_ZONE_METHODS = {"HR_MAX": "%Max HR", "HR_RESERVE": "%HRR", "LACTATE_THRESHOLD": "%LTHR"}
 
 
@@ -1537,6 +1554,7 @@ def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
         "pairings": pairings,
         "races": normalize_races(snaps),
         "hr_zones": normalize_hr_zones(snaps),
+        "profile": load_profile(data_dir),
         "activities": activities,
         "weeks": weekly_summary(activities),
         "trends": trends(activities, snaps, as_of.date()),

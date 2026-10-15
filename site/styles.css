@@ -102,6 +102,54 @@
   }
 }
 
+/* the theme button can force dark on a light system (and the media query above leaves light alone) */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #111210;
+  --surface: #1a1a19;
+  --surface-2: #232321;
+  --ink: #f3f2ed;
+  --ink-2: #c3c2b7;
+  --muted: #8f8d84;
+  --line: #2e2e2b;
+  --accent: #3fbf9f;
+  --accent-ink: #0d1411;
+  --accent-wash: rgba(63, 191, 159, 0.14);
+  --ok: #5cc98a;
+  --ok-wash: rgba(92, 201, 138, 0.14);
+  --warn: #e0a640;
+  --warn-wash: rgba(224, 166, 64, 0.15);
+  --off: #ef7d75;
+  --off-wash: rgba(239, 125, 117, 0.14);
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --cat-1: #3987e5;
+  --cat-2: #3fbf9f;
+  --cat-3: #2a5a8f;
+  --cat-4: #d95926;
+  --cat-5: #77756d;
+  --cat-6: #d4ab3a;
+  --cat-7: #94b866;
+  --heat-1: #1f5446;
+  --heat-2: #2a7d63;
+  --heat-3: #3aa886;
+  --heat-4: #6fdfbd;
+  --band: rgba(195, 194, 183, 0.1);
+  --grid: #2b2b28;
+  --ai: #a99ff0;
+  --ai-wash: rgba(144, 133, 233, 0.16);
+  --z1: #8a887f;
+  --z2: #5b9cf0;
+  --z3: #4cc07c;
+  --z4: #f0a443;
+  --z5: #ef6a5f;
+  --gz-purple: #a382ea;
+  --gz-blue: #5b9cf0;
+  --gz-green: #4cc07c;
+  --gz-orange: #f0a443;
+  --gz-red: #ef6a5f;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -2012,4 +2060,19 @@ details.source-note {
   font-size: 0.85rem;
   font-weight: 500;
   color: var(--ink-2);
+}
+
+.theme-toggle {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.theme-toggle:hover {
+  color: var(--ink);
 }

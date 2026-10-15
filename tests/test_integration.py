@@ -1165,6 +1165,19 @@ class Glossary(unittest.TestCase):
         self.assertEqual(z["zones"][1], {"zone": 2, "low": 123, "high": 137})
         self.assertEqual(z["zones"][4], {"zone": 5, "low": 165, "high": 178})
 
+    def test_lab_thresholds_from_profile_json(self):
+        with TempDemo() as d:
+            self.assertIsNone(d.build()["profile"])  # optional: the demo has none
+            (d.dir / "profile.json").write_text(json.dumps({"lab": {"vt1_bpm": 128, "vt2_bpm": 155, "max_hr_bpm": 175,
+                                                                    "date": "2026-09-23", "source": "lab", "extra": "dropped"}}))
+            lab = d.build()["profile"]["lab"]
+            self.assertEqual((lab["vt1_bpm"], lab["vt2_bpm"], lab["max_hr_bpm"], "extra" in lab), (128, 155, 175, False))
+            (d.dir / "profile.json").write_text(json.dumps({"lab": {"vt1_bpm": 128.5, "vt2_bpm": 999}}))
+            self.assertIsNone(d.build()["profile"])  # not whole numbers / out of range: nothing shown
+            (d.dir / "profile.json").write_text(json.dumps({"lab": {"vt1_bpm": 160, "vt2_bpm": 150}}))
+            with self.assertRaises(build.BuildError):
+                d.build()
+
     def test_zone_settings_once_a_day_and_read_only(self):
         class Client:
             calls = 0

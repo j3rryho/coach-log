@@ -6,6 +6,10 @@
     <title>Coach Log</title>
     <meta name="description" content="Garmin Coach 課表、實際活動與可追溯的 AI 解說" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e7c66'/%3E%3Cpath d='M8 21l5-9 4 6 3-4 4 7' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+    <script>
+      // the saved theme before the first paint, so the page does not flash the other one
+      try { var t = localStorage.getItem('coachlog-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+    </script>
     <link rel="stylesheet" href="styles.css" />
     <script type="module" src="js/app.js"></script>
   </head>
@@ -15,6 +19,7 @@
         <div class="brand-row">
           <a class="brand" href="#/">Coach Log</a>
           <a id="dataset" class="pill" href="#/" hidden></a>
+          <button id="theme" class="theme-toggle" type="button" hidden></button>
         </div>
         <nav class="nav" aria-label="主選單">
           <a href="#/" data-nav="home">日誌</a>

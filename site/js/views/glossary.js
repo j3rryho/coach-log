@@ -11,28 +11,28 @@ const Z = ['var(--z1)', 'var(--z2)', 'var(--z3)', 'var(--z4)', 'var(--z5)'];
 const G = { purple: 'var(--gz-purple)', blue: 'var(--gz-blue)', green: 'var(--gz-green)', orange: 'var(--gz-orange)', red: 'var(--gz-red)' };
 
 const WORKOUTS = [
-  { key: 'recovery', en: 'Recovery', zh: '恢復跑', level: 1, zone: 'Z1–Z2', talk: '可以輕鬆聊天', names: ['Recovery'], benefit: 'RECOVERY',
+  { key: 'recovery', lab: (v1) => `明顯低於 VT1（${v1} bpm 以下，越輕越好）`, en: 'Recovery', zh: '恢復跑', level: 1, zone: 'Z1–Z2', talk: '可以輕鬆聊天', names: ['Recovery'], benefit: 'RECOVERY',
     what: '很慢、很短的跑，通常排在辛苦的課之後。',
     why: '讓身體從前幾天的課恢復、維持跑感。它不是用來進步的，跑快了反而失去意義。' },
-  { key: 'base', en: 'Base', zh: '基礎有氧跑', level: 2, zone: 'Z2', talk: '可以說完整的句子', names: ['Base'], benefit: 'AEROBIC_BASE',
+  { key: 'base', lab: (v1) => `低於 VT1（${v1} bpm 以下）`, en: 'Base', zh: '基礎有氧跑', level: 2, zone: 'Z2', talk: '可以說完整的句子', names: ['Base'], benefit: 'AEROBIC_BASE',
     what: '穩定、輕鬆的配速跑，是 Garmin Coach 排最多的課。',
     why: '累積有氧能力：心肺、微血管、用脂肪供能的效率。大部分的進步來自這種「不累」的跑。' },
-  { key: 'long', en: 'Long Run', zh: '長距離跑（LSD）', level: 2, zone: 'Z2', talk: '可以說完整的句子', names: ['Long Run'],
+  { key: 'long', lab: (v1) => `低於 VT1（${v1} bpm 以下）；後段可能略高`, en: 'Long Run', zh: '長距離跑（LSD）', level: 2, zone: 'Z2', talk: '可以說完整的句子', names: ['Long Run'],
     what: 'LSD 是 Long Slow Distance：比平常跑得久，但一樣輕鬆。LSD 是跑者的說法，Garmin Coach 叫 Long Run。',
     why: '練耐力，也練長時間的補給和專注；半馬、全馬最重要的課。' },
-  { key: 'tempo', en: 'Tempo', zh: '節奏跑', level: 3, zone: 'Z3', talk: '只能說短句', names: ['Tempo'], benefit: 'TEMPO',
+  { key: 'tempo', lab: (v1, v2) => `VT1 到 VT2 之間（${v1}–${v2} bpm）`, en: 'Tempo', zh: '節奏跑', level: 3, zone: 'Z3', talk: '只能說短句', names: ['Tempo'], benefit: 'TEMPO',
     what: '「舒服地辛苦」的配速，持續 20–40 分鐘，或分成幾段。',
     why: '提高能長時間維持的速度。' },
-  { key: 'threshold', en: 'Threshold', zh: '閾值跑', level: 4, zone: 'Z4', talk: '只能說幾個字', names: ['Threshold'], benefit: 'LACTATE_THRESHOLD',
+  { key: 'threshold', lab: (v1, v2) => `接近 VT2（約 ${v2 - 5}–${v2} bpm）`, en: 'Threshold', zh: '閾值跑', level: 4, zone: 'Z4', talk: '只能說幾個字', names: ['Threshold'], benefit: 'LACTATE_THRESHOLD',
     what: '接近乳酸閾值的強度：再快一點，疲勞就會很快累積。通常分段，例如 3 × 10 分鐘。',
     why: '把閾值往上推，比賽配速才撐得住。Garmin 跑後的主要效益叫 Lactate Threshold。' },
-  { key: 'vo2max', en: 'VO2 Max', zh: '最大攝氧量間歇', level: 5, zone: 'Z5', talk: '說不出話', names: ['VO2 Max', 'Intervals'], benefit: 'VO2MAX',
+  { key: 'vo2max', lab: (v1, v2) => `高於 VT2（${v2} bpm 以上）`, en: 'VO2 Max', zh: '最大攝氧量間歇', level: 5, zone: 'Z5', talk: '說不出話', names: ['VO2 Max', 'Intervals'], benefit: 'VO2MAX',
     what: '3–5 分鐘的快跑，中間慢跑休息，重複幾趟；也常叫 Intervals（間歇跑）。',
     why: '提高心肺能送到肌肉的最大氧氣量（VO2 Max）。' },
-  { key: 'anaerobic', en: 'Anaerobic', zh: '無氧間歇', level: 6, zone: 'Z5', talk: '說不出話', names: ['Anaerobic'], benefit: 'ANAEROBIC_CAPACITY',
+  { key: 'anaerobic', lab: (v1, v2) => `高於 VT2；每趟太短，以配速為準`, en: 'Anaerobic', zh: '無氧間歇', level: 6, zone: 'Z5', talk: '說不出話', names: ['Anaerobic'], benefit: 'ANAEROBIC_CAPACITY',
     what: '30 秒到 2 分鐘的很快跑，中間休息比較久。',
     why: '練短時間的高強度輸出。Garmin 跑後的主要效益叫 Anaerobic Capacity。' },
-  { key: 'sprint', en: 'Sprint', zh: '衝刺', level: 7, zone: '看配速，不看心率', talk: '—', names: ['Sprint'], benefit: 'ANAEROBIC_SPEED',
+  { key: 'sprint', lab: () => '看配速（心率來不及反應）', en: 'Sprint', zh: '衝刺', level: 7, zone: '看配速，不看心率', talk: '—', names: ['Sprint'], benefit: 'ANAEROBIC_SPEED',
     what: '10–30 秒接近全力的衝刺，每趟之間休息到完全恢復。',
     why: '練神經肌肉、步頻與爆發力。每趟太短，心率還來不及升上去就結束了，所以 Coach 用配速當目標，不用心率。' },
 ];
@@ -152,15 +152,25 @@ function ladder() {
     h('div', { class: 'ladder-axis' }, h('span', {}, '輕鬆'), h('span', {}, '越來越辛苦，時間越來越短 →'), h('span', {}, '全力')));
 }
 
-function example(ctx, w) {
+function hrCeiling(steps) {
+  const all = steps.flatMap((s) => (s.kind === 'repeat' ? s.steps ?? [] : [s]));
+  const highs = all.filter((s) => s.target?.type === 'hr').map((s) => s.target.high);
+  return highs.length ? Math.max(...highs) : null;
+}
+
+function example(ctx, w, lab) {
   const snap = [...ctx.site.workout_snapshots].reverse().find((s) => w.names.includes(s.name) && s.detail?.steps?.length);
   if (!snap) return null;
+  const ceiling = hrCeiling(snap.detail.steps);
+  const above = lab && ['recovery', 'base', 'long'].includes(w.key) && ceiling && ceiling > lab.vt1_bpm ? ceiling - lab.vt1_bpm : null;
   return h('p', { class: 'note' }, 'Coach 給你排的：',
     h('a', { href: `#/plan/${snap.date}/${encodeURIComponent(snap.id)}` }, `${dayLabel(snap.date)} ${snap.name}`),
-    `｜${planSentence(snap.detail.steps, snap.detail.main_label)}`);
+    `｜${planSentence(snap.detail.steps, snap.detail.main_label)}`,
+    above ? `。心率上限 ${ceiling}，比你的 VT1（${lab.vt1_bpm}）高 ${above} bpm` : '');
 }
 
 function workoutsSection(ctx) {
+  const lab = ctx.site.profile?.lab?.vt1_bpm && ctx.site.profile.lab.vt2_bpm ? ctx.site.profile.lab : null;
   const codes = [...new Set(ctx.site.workout_snapshots.map((s) => s.workout_type).filter(Boolean))].sort();
   return h('section', { class: 'section', id: 'g-workouts' },
     h('div', { class: 'section-head' }, h('h2', {}, '課表類型：Coach 排的是什麼課')),
@@ -170,7 +180,8 @@ function workoutsSection(ctx) {
       h('p', {}, w.what),
       h('p', { class: 'kv-line' }, h('b', {}, '為什麼練：'), w.why),
       h('p', { class: 'kv-line' }, h('b', {}, '說話測試：'), w.talk, h('b', { style: 'margin-left:12px' }, '大約心率區間：'), w.zone),
-      example(ctx, w)))),
+      lab ? h('p', { class: 'kv-line' }, h('b', {}, '依你的實驗室閾值：'), w.lab(lab.vt1_bpm, lab.vt2_bpm), h('span', { class: 'term-en' }, ' 個人實測')) : null,
+      example(ctx, w, lab)))),
     codes.length ? h('details', { class: 'card', style: 'margin-top:12px' },
       h('summary', {}, `Coach 的排課代碼（你的課表裡出現過 ${codes.length} 種）`),
       h('p', { class: 'note' }, 'Garmin 沒有公開這些代碼的定義；下面只是照字面翻譯，不代表知道 Coach 為什麼這樣排。'),
@@ -185,8 +196,35 @@ function zoneBar(zones) {
       h('b', {}, `Z${z.zone}`), h('span', {}, z.high ? `${z.low}–${z.high}` : `${z.low}+`))));
 }
 
+function versusLab(z, lab) {
+  const high = z.high ?? 999;
+  if (high < lab.vt1_bpm) return '低於 VT1';
+  if (z.low <= lab.vt1_bpm) return `跨過 VT1（${lab.vt1_bpm}）`;
+  if (high < lab.vt2_bpm) return 'VT1 到 VT2 之間';
+  if (z.low <= lab.vt2_bpm) return `跨過 VT2（${lab.vt2_bpm}）`;
+  return '高於 VT2';
+}
+
+function labCard(lab, zones) {
+  const bottom = zones?.[0]?.low ?? 90;
+  const top = lab.max_hr_bpm ?? zones?.[4]?.high ?? lab.vt2_bpm + 20;
+  const seg = (from, to, color, title, text) => h('div', { class: 'zonebar-seg', style: `flex:${Math.max(1, to - from)};background:${color}` },
+    h('b', {}, title), h('span', {}, text));
+  return h('div', { class: 'card', id: 'g-lab' },
+    h('p', { style: 'margin-top:0' }, h('b', {}, '你的實驗室閾值（個人實測）')),
+    h('div', { class: 'zonebar' },
+      seg(bottom, lab.vt1_bpm, Z[1], '低強度', `< ${lab.vt1_bpm}`),
+      seg(lab.vt1_bpm, lab.vt2_bpm, Z[2], '中強度', `${lab.vt1_bpm}–${lab.vt2_bpm}`),
+      seg(lab.vt2_bpm, top, Z[4], '高強度', `> ${lab.vt2_bpm}`)),
+    h('p', {}, h('b', {}, 'VT1（第一換氣閾值）'), `約 ${lab.vt1_bpm} bpm：呼吸開始明顯加深的點，低於它可以跑很久。`,
+      h('b', { style: 'margin-left:6px' }, 'VT2（第二換氣閾值）'), `約 ${lab.vt2_bpm} bpm：再往上就撐不久，接近 Garmin 說的乳酸閾值。`),
+    h('p', { class: 'note' }, [lab.date && `${lab.date} `, lab.source, lab.max_hr_bpm && `；最高心率 ${lab.max_hr_bpm}${lab.max_hr_note ? `（${lab.max_hr_note}）` : ''}`].filter(Boolean).join(''),
+      '。這是你提供的實測值，網站只拿來對照，不會改手錶的設定。'));
+}
+
 function zonesSection(ctx) {
   const hz = ctx.site.hr_zones;
+  const lab = ctx.site.profile?.lab?.vt1_bpm && ctx.site.profile.lab.vt2_bpm ? ctx.site.profile.lab : null;
   const basis = !hz ? null
     : hz.basis === 'settings'
       ? `你的手錶設定：依 ${hz.method_label ?? hz.method}` + [hz.max_hr && `最大心率 ${hz.max_hr}`, hz.resting_hr && `安靜心率 ${hz.resting_hr}`, hz.lthr && `閾值心率 ${hz.lthr}`].filter(Boolean).map((t) => `、${t}`).join('') + ' bpm。'
@@ -196,14 +234,17 @@ function zonesSection(ctx) {
     && hz.zones.some((z, i) => Math.abs(z.low - Math.round(hz.max_hr * (0.5 + 0.1 * i))) > 2);
   return h('section', { class: 'section', id: 'g-zones' },
     h('div', { class: 'section-head' }, h('h2', {}, '心率區間 Z1–Z5（Heart Rate Zones）')),
-    hz ? h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, h('b', {}, '你的區間（bpm）')), zoneBar(hz.zones), h('p', { class: 'note' }, basis,
+    lab ? labCard(lab, hz?.zones) : null,
+    hz ? h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, h('b', {}, '你的手錶區間（bpm）')), zoneBar(hz.zones), h('p', { class: 'note' }, basis,
       adjusted ? ' 五區的邊界有手動調整過，所以和下表「預設：最大心率的百分比」換算出來的不一樣；手錶和本站都以你設定的 bpm 為準。' : '')) : null,
     h('div', { class: 'table-wrap' }, h('table', { class: 'zones-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, '區間'), h('th', {}, '預設：最大心率的'), hz ? h('th', {}, '你的 bpm') : null, h('th', {}, '感覺'), h('th', {}, '練什麼'))),
+      h('thead', {}, h('tr', {}, h('th', {}, '區間'), h('th', {}, '預設：最大心率的'), hz ? h('th', {}, '你的 bpm') : null,
+        hz && lab ? h('th', {}, '對照實驗室') : null, h('th', {}, '感覺'), h('th', {}, '練什麼'))),
       h('tbody', {}, ZONES.map((z, i) => h('tr', {},
         h('td', {}, h('span', { class: 'zone-dot', style: `background:${Z[i]}` }), `Z${i + 1}`),
         h('td', {}, z.pct),
         hz ? h('td', {}, hz.zones[i].high ? `${hz.zones[i].low}–${hz.zones[i].high}` : `${hz.zones[i].low}+`) : null,
+        hz && lab ? h('td', {}, versusLab(hz.zones[i], lab)) : null,
         h('td', {}, z.feel), h('td', {}, z.use)))))),
     term('zone-basis', ['區間是怎麼算的？', en('Zones Based On')],
       h('p', {}, 'Garmin 有三種算法，在手錶上選（BPM 是直接手動輸入每一區）：'),
@@ -234,7 +275,36 @@ function dynamicsSection(ctx, latest) {
         h('p', {}, m.what),
         m.gauge ? gauge(m.gauge, value, mine) : mine ? h('p', { class: 'mine' }, mine) : null,
         h('p', { class: 'kv-line' }, h('b', {}, '怎麼看：'), m.read));
-    })));
+    }), economyTerm(ctx)));
+}
+
+/** Easy runs (Base / Long Run): metres per heartbeat, the proxy for economy a Forerunner 955 can give. */
+function economyRows(ctx) {
+  // the workout the watch actually ran (FIT) first; a same-day snapshot only when the pairing is confirmed
+  // (a run on a Base day that was not started from it can be anything)
+  const easy = (a) => {
+    const p = a.pairing;
+    const name = p?.fit_workout ?? (p?.status === 'confirmed' ? ctx.snapshots.get(p.snapshot_id)?.name : null);
+    return name ? ['Base', 'Long Run'].includes(name) : /(^|- )(Base|Long Run)$/.test(a.name);
+  };
+  return ctx.site.activities
+    .filter((a) => a.kind === 'run' && a.avg_hr && a.distance_m && a.duration_s && easy(a))
+    .slice(0, 6)
+    .map((a) => ({ a, perBeat: a.distance_m / (a.avg_hr * (a.duration_s / 60)), temp: ctx.site.details[String(a.id)]?.weather?.temp_c }));
+}
+
+function economyTerm(ctx) {
+  const rows = economyRows(ctx);
+  return term('economy', ['跑步經濟性', en('Running Economy')],
+    h('p', {}, '同樣的速度用掉多少氧氣：每公斤體重跑一公里的耗氧量（ml/kg/km），越低越省力。它和最大攝氧量（VO2 Max）不同：引擎大小一樣的兩個人，經濟性好的跑得更快、更久。'),
+    h('p', { class: 'kv-line' }, h('b', {}, 'Garmin：'), '2025 年起 Forerunner 970 搭配 HRM 600 胸帶才有；要累積 4–5 次 30 分鐘以上、平坦的戶外輕鬆跑，用心率、步頻、步幅、觸地時間、垂直振幅，加上每步觸地時速度掉多少（Speed Loss）估算。Forerunner 955 沒有這個指標。'),
+    h('p', { class: 'kv-line' }, h('b', {}, '替代看法：'), '每次心跳跑幾公尺（距離 ÷ 總心跳數）。同樣是輕鬆跑，數字變大代表同樣的心跳跑得更遠。熱、累、沒睡好都會讓心率偏高、數字變小，所以只能看長期趨勢，要和溫度一起看；它不是 ml/kg/km，不能和 Garmin 的數字比。'),
+    rows.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'zones-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, '輕鬆跑'), h('th', {}, '配速'), h('th', {}, '平均心率'), h('th', {}, '每次心跳'), h('th', {}, '氣溫'))),
+      h('tbody', {}, rows.map(({ a, perBeat, temp }) => h('tr', {},
+        h('td', {}, h('a', { href: `#/activity/${a.id}` }, dayLabel(a.date))),
+        h('td', {}, `${pace(a.pace_s_per_km)} /km`), h('td', {}, `${a.avg_hr}`), h('td', {}, `${perBeat.toFixed(2)} m`),
+        h('td', {}, temp != null ? `${Math.round(temp)}°C` : '—')))))) : null);
 }
 
 function teScale(aerobic, anaerobic) {
@@ -280,8 +350,8 @@ function effectSection(ctx, latest) {
 function index() {
   const groups = [
     ['課表類型', WORKOUTS.map((w) => [w.key, w.en])],
-    ['心率', [['zones', 'Z1–Z5'], ['zone-basis', '區間怎麼算']]],
-    ['跑步動態', DYNAMICS.map((m) => [m.key, m.zh])],
+    ['心率', [['zones', 'Z1–Z5'], ['lab', '實驗室閾值'], ['zone-basis', '區間怎麼算']]],
+    ['跑步動態', [...DYNAMICS.map((m) => [m.key, m.zh]), ['economy', '跑步經濟性']]],
     ['訓練效果', [['te', '訓練效果'], ['benefit', '主要效益'], ['load', '訓練負荷'], ['execution', '執行分數'], ['dewpoint', '露點']]],
   ];
   return h('nav', { class: 'card glossary-index', 'aria-label': '名詞索引' }, groups.map(([title, items]) =>
