@@ -89,9 +89,17 @@ function workoutBlock(ctx, snap, detail) {
 
 function briefingBlock(ctx, snap, bound, activityInsights, date) {
   const children = [];
-  // newest briefing bound to this exact snapshot first, then ones bound to other versions of the day
-  const ordered = [...bound].sort((a, b) => (a.meta.subject.snapshot_id === snap.id ? -1 : 0) - (b.meta.subject.snapshot_id === snap.id ? -1 : 0));
-  for (const insight of ordered) children.push(h('div', { class: 'card', style: 'margin-bottom:12px' }, snapshotInsightBlock(ctx, insight, snap)));
+  // one briefing on show: the newest for this exact snapshot (else the newest for an older version of
+  // the day); briefings for other versions stay one click away, since Coach rewrites the day's workout
+  const ordered = [...bound].sort((a, b) =>
+    (b.meta.subject.snapshot_id === snap.id) - (a.meta.subject.snapshot_id === snap.id) || b.meta.written_at.localeCompare(a.meta.written_at));
+  const card = (insight) => h('div', { class: 'card', style: 'margin-bottom:12px' }, snapshotInsightBlock(ctx, insight, snap));
+  if (ordered.length) children.push(card(ordered[0]));
+  if (ordered.length > 1) {
+    children.push(h('details', { class: 'how', style: 'margin-bottom:12px' },
+      h('summary', {}, `較早版本的課前解說（${ordered.length - 1} 份）：Coach 後來改過這天的課表`),
+      ordered.slice(1).map(card)));
+  }
   for (const [a, insight] of activityInsights) {
     if (!insight.briefing) continue;
     children.push(

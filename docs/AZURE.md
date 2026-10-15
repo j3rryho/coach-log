@@ -4,6 +4,9 @@
 多人版（每人資料分開、LINE 綁定、Key Vault）是第二階段，見文末。
 
 > 狀態（10/15）：`Dockerfile`、`.dockerignore`、`server.py` 的容器模式已完成並有測試；**還沒有建立任何 Azure 資源**。
+> 本機實測（OrbStack，`docker build --platform linux/amd64`，約 28 秒、68 MB）：映像檔沒有資料與 `.env*`、以非 root 使用者 `coach` 執行；
+> 沒設 `COACH_LOG_AUTH` 拒絕啟動；健康檢查 200、未登入 401、名單內 200（email 不分大小寫）、名單外 401、未登入 POST 401；
+> 空的掛載資料夾第一次啟動會自動建置網站資料，憑證資料夾寫進掛載點。
 > 下面的指令是草稿：實際執行前要先確認帳號的權限（能不能建立資源群組、能用哪些區域與服務）與 Azure CLI 版本。
 
 ## 架構
