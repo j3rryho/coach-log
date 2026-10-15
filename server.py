@@ -25,9 +25,10 @@ Listens on 127.0.0.1 by default. POSTs from the page must carry the X-Coach-Log 
 site open in the same browser cannot trigger them. Real data only (data/real); the demo stays static.
 
 In a container (Azure Container Apps) it listens on 0.0.0.0, but only behind Azure's built-in sign-in:
-COACH_LOG_AUTH=azure must be set or it refuses to start, every request must carry the
-X-MS-CLIENT-PRINCIPAL-NAME header Azure adds after sign-in, and COACH_LOG_ALLOWED_USERS (comma-separated
-emails) can limit who that is. /api/health and the LINE webhook are the only open paths.
+COACH_LOG_AUTH=azure and COACH_LOG_ALLOWED_USERS (comma-separated sign-in names: GitHub usernames or
+emails) must both be set or it refuses to start, and every request must carry the X-MS-CLIENT-PRINCIPAL-NAME
+header Azure adds after sign-in, naming someone on that list (any GitHub account can sign in, so the list is
+what keeps everyone else out). /api/health and the LINE webhook are the only open paths.
 """
 
 from __future__ import annotations
@@ -61,15 +62,16 @@ OPEN_PATHS = {"/api/health", "/webhook/line"}  # reachable without signing in (p
 PUBLIC = False  # set in main(): listening beyond this computer, so the sign-in header is required
 
 
+def allowed_names(allowed: str) -> set:
+    return {u.strip().lower() for u in allowed.split(",") if u.strip()}
+
+
 def access_ok(path: str, headers, public: bool, allowed: str = "") -> bool:
-    """Local: everything. Public: open paths, or a request Azure has signed in (optionally one of `allowed`)."""
+    """Local: everything. Public: open paths, or a request Azure has signed in as one of `allowed` (empty = nobody)."""
     if not public or path in OPEN_PATHS:
         return True
     user = (headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or "").strip().lower()
-    if not user:
-        return False
-    names = {u.strip().lower() for u in allowed.split(",") if u.strip()}
-    return not names or user in names
+    return bool(user) and user in allowed_names(allowed)
 SESSION = sync.GarminSession(DATA)
 
 
@@ -398,6 +400,10 @@ def main(argv=None) -> int:
     PUBLIC = a.host not in ("127.0.0.1", "localhost", "::1")
     if PUBLIC and os.environ.get("COACH_LOG_AUTH") != "azure":
         print("✗ 對外開放（--host 不是本機）時必須設定 COACH_LOG_AUTH=azure，並在 Azure 開啟內建登入；否則誰都看得到你的資料", file=sys.stderr)
+        return 1
+    if PUBLIC and not allowed_names(os.environ.get("COACH_LOG_ALLOWED_USERS", "")):
+        print("✗ 對外開放時必須設定 COACH_LOG_ALLOWED_USERS（允許登入的 GitHub 帳號或 email，逗號分隔）；"
+              "任何 GitHub 帳號都能通過 Azure 登入，沒有名單就等於誰都能進來", file=sys.stderr)
         return 1
     envfile.load(ENV_FILE)  # run_server.sh already sourced it locally; a container reads it here
     if not DATA.exists():

@@ -1033,13 +1033,23 @@ class ContainerMode(unittest.TestCase):
         self.assertTrue(ok("/api/health", {}, public=True))
         self.assertTrue(ok("/webhook/line", {}, public=True))
         signed = {"X-MS-CLIENT-PRINCIPAL-NAME": "Runner@Example.com"}
-        self.assertTrue(ok("/", signed, public=True))
+        self.assertFalse(ok("/", signed, public=True))  # signed in, but no list: nobody gets in
+        self.assertFalse(ok("/", signed, public=True, allowed=" , "))
         self.assertTrue(ok("/", signed, public=True, allowed="runner@example.com, coach@example.com"))
         self.assertFalse(ok("/", signed, public=True, allowed="someone@example.com"))
+        self.assertTrue(ok("/", {"X-MS-CLIENT-PRINCIPAL-NAME": "J3rryHo"}, public=True, allowed="j3rryho"))
+        self.assertFalse(ok("/", {"X-MS-CLIENT-PRINCIPAL-NAME": "j3rryho2"}, public=True, allowed="j3rryho"))
 
     def test_public_host_refuses_to_start_without_azure_sign_in(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("COACH_LOG_AUTH", None)
+            self.assertEqual(self.server.main(["--host", "0.0.0.0", "--port", "0"]), 1)
+
+    def test_public_host_refuses_to_start_without_an_allowed_list(self):
+        with mock.patch.dict(os.environ, {"COACH_LOG_AUTH": "azure"}, clear=False):
+            os.environ.pop("COACH_LOG_ALLOWED_USERS", None)
+            self.assertEqual(self.server.main(["--host", "0.0.0.0", "--port", "0"]), 1)
+            os.environ["COACH_LOG_ALLOWED_USERS"] = " , "
             self.assertEqual(self.server.main(["--host", "0.0.0.0", "--port", "0"]), 1)
 
     def test_env_file_lines_fill_only_missing_variables(self):
