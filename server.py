@@ -251,11 +251,19 @@ def auto_sync_loop(stop: threading.Event) -> None:
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # HTTP/1.1 keep-alive: Azure's sign-in proxy reuses connections, and with HTTP/1.0 (closed after every
+    # response) about a third of a page's parallel module loads came back 500 (10/15). POSTs still close the
+    # connection after replying, so a request body a route never read cannot be taken for the next request.
+    protocol_version = "HTTP/1.1"
+    timeout = 600  # seconds an idle keep-alive connection may wait; longer than the proxy keeps one
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT / "site"), **kwargs)
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache")
+        if self.command == "POST":
+            self.send_header("Connection", "close")
         super().end_headers()
 
     def log_message(self, fmt, *args):  # keep the terminal quiet except for API calls
@@ -459,6 +467,10 @@ class Handler(SimpleHTTPRequestHandler):
         return self.reply(200, {})
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64  # the default 5 is too few when a page asks for every module at once
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--port", type=int, default=8130)
@@ -482,7 +494,7 @@ def main(argv=None) -> int:
             rebuild()
         except build.BuildError as e:
             print(f"! 第一次建置失敗：{e}", file=sys.stderr)
-    server = ThreadingHTTPServer((a.host, a.port), Handler)
+    server = Server((a.host, a.port), Handler)
     print(f"Coach Log → http://localhost:{a.port}  （Ctrl+C 結束）")
     print(f"  LINE：{'已設定' if notify_line.configured() else '未設定（LINE_CHANNEL_ACCESS_TOKEN）'}　"
           f"AI：{'已設定' if ai.configured() else '未設定（ANTHROPIC_API_KEY）'}")

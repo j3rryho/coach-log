@@ -9,6 +9,7 @@ import os
 import hashlib
 import base64
 import json
+import threading
 import shutil
 import subprocess
 import sys
@@ -1071,6 +1072,25 @@ class ContainerMode(unittest.TestCase):
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", page)
         self.assertNotIn("<b>x</b>", page)
         self.assertIn("/.auth/logout", page)
+
+    def test_connections_stay_open_for_gets_and_close_after_posts(self):
+        import http.client
+        httpd = self.server.Server(("127.0.0.1", 0), self.server.Handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+            for _ in range(3):  # three requests on one connection, as Azure's proxy sends them
+                conn.request("GET", "/api/health")
+                r = conn.getresponse()
+                self.assertEqual((r.status, r.version, json.loads(r.read())), (200, 11, {"ok": True}))
+            conn.request("POST", "/api/sync", body=b'{"unread": true}')  # no X-Coach-Log: refused, body never read
+            r = conn.getresponse()
+            r.read()
+            self.assertEqual((r.status, r.getheader("Connection")), (403, "close"))
+            conn.close()
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
 
     def test_public_paths_cannot_climb_out_of_an_open_path(self):
         ok, me = self.server.access_ok, {"X-MS-CLIENT-PRINCIPAL-NAME": "j3rryho"}
