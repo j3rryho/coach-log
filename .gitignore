@@ -16,3 +16,6 @@ site/data/
 .venv/
 # local keys for scripts/run_server.sh (never commit)
 .env.local
+
+# the share link QR carries its token; make it with the scratch qr.swift, never commit it
+presentation/qr-share.png

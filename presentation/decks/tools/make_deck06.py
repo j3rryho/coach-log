@@ -189,6 +189,8 @@ if 'docProps/app.xml' in files:
     files['docProps/app.xml'] = re.sub(r'<Slides>\d+</Slides>', f'<Slides>{len(re.findall(r"<p:sldId ", p))}</Slides>', files['docProps/app.xml'].decode()).encode()
 
 files['ppt/media/qr-line.png'] = open('presentation/qr-line.png', 'rb').read()
+# the share link's QR carries its token, so it is not in git: make it with qr.swift from the link on the 同步 page
+files['ppt/media/qr-share.png'] = open('presentation/qr-share.png', 'rb').read()
 ct = files['[Content_Types].xml'].decode()
 if 'Extension="png"' not in ct:
     ct = ct.replace('<Default ', '<Default Extension="png" ContentType="image/png"/><Default ', 1)
@@ -197,40 +199,43 @@ sz = re.search(r'<p:sldSz cx="(\d+)" cy="(\d+)"', files['ppt/presentation.xml'].
 W, H = int(sz.group(1)), int(sz.group(2))
 RIGHT = W - 731520  # same margin as the title's left edge
 
-def _text(sid, x, y, cx, cy, lines, align):
+def _text(sid, x, y, cx, cy, lines, align, name='QR caption'):
     paras = ''.join(
         f'<a:p><a:pPr algn="{align}"><a:spcBef><a:spcPts val="{200 if i else 0}"/></a:spcBef></a:pPr><a:r><a:rPr lang="zh-TW" altLang="en-US" sz="{sz}"{" b=\"1\"" if bold else ""} dirty="0">'
         f'<a:solidFill><a:schemeClr val="{clr}"/></a:solidFill></a:rPr><a:t>{t}</a:t></a:r></a:p>'
         for i, (t, sz, bold, clr) in enumerate(lines))
-    return (f'<p:sp><p:nvSpPr><p:cNvPr id="{sid}" name="QR caption"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+    return (f'<p:sp><p:nvSpPr><p:cNvPr id="{sid}" name="{name}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
             f'<p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>'
             f'<p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="b"><a:noAutofit/></a:bodyPr><a:lstStyle/>{paras}</p:txBody></p:sp>')
 
-def _card(x, y, size):
+def _card(x, y, size, slot=0):
     pad = 70000
-    return (f'<p:sp><p:nvSpPr><p:cNvPr id="902" name="QR card"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+    return (f'<p:sp><p:nvSpPr><p:cNvPr id="{902 + 10 * slot}" name="QR card {slot}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
             f'<p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{size}" cy="{size}"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 6000"/></a:avLst></a:prstGeom>'
             f'<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>'
-            f'<p:pic><p:nvPicPr><p:cNvPr id="900" name="QR code" descr="QR code"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
-            f'<p:blipFill><a:blip r:embed="rIdQR"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+            f'<p:pic><p:nvPicPr><p:cNvPr id="{900 + 10 * slot}" name="QR code {slot}" descr="QR code"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+            f'<p:blipFill><a:blip r:embed="rIdQR{slot}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
             f'<p:spPr><a:xfrm><a:off x="{x + pad}" y="{y + pad}"/><a:ext cx="{size - 2 * pad}" cy="{size - 2 * pad}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
 
+SHARE = [('掃描看我的真實資料', 1200, True, 'bg1'), ('唯讀・不用登入・到 10/22', 1000, False, 'bg2'), ('Coach Log 線上版', 900, False, 'bg2')]
 BOT = [('先加入 LINE bot', 1200, True, 'bg1'), ('等一下一起收跑後通知', 1000, False, 'bg2'), ('Coach-Log・@358lslxt', 900, False, 'bg2')]
 
-def add_qr(n, image, LINES):
+def add_qr(n, image, LINES, slot=0):
+    """slot 0 on the cover: right of the screenshot, bottom on its bottom; slot 1 on the cover: stacked above it;
+    on the closing slide: at the right margin, bottom on the footer line, caption to its left."""
     rel = f'ppt/slides/_rels/slide{n}.xml.rels'
-    files[rel] = files[rel].decode().replace('</Relationships>', f'<Relationship Id="rIdQR" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/{image}"/></Relationships>').encode()
+    files[rel] = files[rel].decode().replace('</Relationships>', f'<Relationship Id="rIdQR{slot}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/{image}"/></Relationships>').encode()
     name = f'ppt/slides/slide{n}.xml'
     x = files[name].decode()
     if n == 1:  # cover: a column right of the screenshot (its group spans x 7.13M–9.83M, bottom 6.28M on the slide)
         left = 9830000 + 300000
         size = RIGHT - left
-        top = 6280000 - size
-        add = _text(901, left, top - 820000, size + 200000, 760000, LINES, 'l') + _card(left, top, size)
+        top = 6280000 - size - slot * (size + 820000 + 300000)
+        add = _text(901 + 10 * slot, left, top - 820000, size + 200000, 760000, LINES, 'l', f'QR caption {slot}') + _card(left, top, size, slot)
     else:     # closing slide: card at the right margin, bottom on the footer line, caption to its left
         size = 1300000
         top = 5120640 + 365760 - size
-        add = _card(RIGHT - size, top, size) + _text(901, RIGHT - size - 2700000, top, 2500000, 760000, LINES, 'r')
+        add = _card(RIGHT - size, top, size, slot) + _text(901 + 10 * slot, RIGHT - size - 2700000, top, 2500000, 760000, LINES, 'r', f'QR caption {slot}')
     i = x.rindex('</p:spTree>')
     files[name] = (x[:i] + add + x[i:]).encode()
 
@@ -332,7 +337,8 @@ note = _text(950, 548640, 5650000, W - 2 * 548640, 600000, [
 files['ppt/slides/slide19.xml'] = (x19[:i19] + note + x19[i19:]).encode()
 
 add_qr(1, 'qr-line.png', BOT)
-# the closing slide has no QR: the site is personal for now (only the LINE bot on the cover is shared)
+add_qr(1, 'qr-share.png', SHARE, slot=1)
+add_qr(15, 'qr-share.png', SHARE)  # read-only share link (no sign-in), the same QR as on the cover
 
 with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as out:
     out.writestr('[Content_Types].xml', files.pop('[Content_Types].xml'))

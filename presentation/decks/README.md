@@ -9,7 +9,7 @@
 | 資料夾 | 檔案 | 頁數 | 用途 | 逐字稿 |
 |---|---|---|---|---|
 | `2026-10-15-azure/` | `coachlog-deck06-azure.pptx`＋`.pdf` | 24 | **完整版（最新）**：deck04 的內容，技術棧、部署、流程、Code Review、架構、範圍、下一步改成 Azure 版，加一頁「Azure 上線：踩過的坑與解法」 | 回答問題用 |
-|  | `coachlog-deck06-azure-demo.pptx`＋`.pdf` | 8 | **先 Demo 再講改變（老師要的順序）**：封面、使用流程、系統架構、老師回饋、範圍變化、部署、Code Review、結尾 | [`script-azure-demo-first.md`](../script-azure-demo-first.md)（Demo 3:46、簡報 1:25） |
+|  | `coachlog-deck06-azure-demo.pptx`＋`.pdf` | 8 | **先 Demo 再講改變（老師要的順序）**：封面、使用流程、系統架構、老師回饋、範圍變化、部署、Code Review、結尾 | [`script-azure-demo-first.md`](../script-azure-demo-first.md)（Demo 3:45、簡報 1:29） |
 |  | `coachlog-deck06-azure-short.pptx`＋`.pdf` | 11 | **精簡版（最新）**：deck05 的 10 頁＋「踩過的坑」 | [`script-azure-7min.md`](../script-azure-7min.md)（7 分鐘，線上版 Demo） |
 | `2026-10-15-day2/` | `coachlog-deck04-day2.pptx`＋`.pdf` | 23 | Day 2 完整版（本機版） | — |
 |  | `coachlog-deck05-day2-short.pptx`＋`.pdf` | 10 | **Day 2 實際使用**（7 分鐘） | [`script-day2-7min.md`](../script-day2-7min.md)、[`day2-demo-runsheet.md`](../day2-demo-runsheet.md) |
@@ -53,6 +53,8 @@ python3 presentation/decks/tools/make_deck05.py presentation/decks/2026-10-15-az
 ```
 
 最後那串數字是要保留的投影片 id：封面、回饋、技術、部署、流程、踩過的坑、Code Review、分數、範圍、下一步、結尾。PDF 用 PowerPoint 開檔後「另存為 PDF」。投影片上的測試數、行數是 10/15 13:45 的數字，要更新就改 `make_deck06.py`。
+
+QR：封面下面是 LINE bot（`presentation/qr-line.png`），封面上面和結尾頁是唯讀分享連結（`presentation/qr-share.png`，**不進 git**，因為圖裡就是分享連結的隨機碼）。換新連結或過期後，從線上版同步頁複製新網址，用 CoreImage 重做這張圖（10/15 用的是一支小 Swift 腳本：`CIQRCodeGenerator`，糾錯等級 M，整數倍放大到約 1200 px），再重跑上面的指令。
 
 截圖：封面與趨勢頁 4 張在 10/15 13:36 重截（`presentation/capture.mjs`，用本機歷史＋線上版合併的資料建置）；10/14 的舊截圖留在 `2026-10-15-day2/images-10-14/`，deck04 是用它們做的。
 
