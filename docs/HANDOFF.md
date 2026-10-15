@@ -1,10 +1,10 @@
 # 交接（HANDOFF）
 
-最後更新：2026-10-06 16:30（+08:00）· 加入目標賽事等速通過時間；下一輪 backlog 見 `docs/PLAN.md` §8
+最後更新：2026-10-15（+08:00）· Day 2 展示版：本機伺服器、自動同步、LINE、AI 自動解說、易讀性；下一步是 Azure 多人版（見文末）
 
 - **專案位置**：`~/Documents/Vibe-Coding/coach-log`（macOS，使用者 se-iauho）。`~/Downloads/coach-log` 已不存在；舊文件若寫 Downloads 路徑，以這裡為準。
 - **Documents 是 iCloud Drive**：刪除後立刻重建資料夾會產生「raw 2」這類衝突副本。`scripts/make_demo.py` 已改成原地更新；不要用 `rm -rf` 再重建資料夾。
-- **分支**：`feat/integration-1008`（從 `feat/gae265-demo` 的 `e5be6c9` 開出）。**未合併、未推送，沒有 remote**。`main`（`ed0466e`）、`feat/gae265-demo` 都保留。
+- **分支**：`feat/integration-1008`，remote 是私人 repo `github.com/j3rryho/coach-log`；`main` 快轉到同一個 commit。推到 `main` 會觸發 Vercel 專案 `coach-log-demo` 重建示範網站（https://coach-log-demo.vercel.app/ ，只有合成資料）。
 - **Commits**（`git log --oneline feat/gae265-demo..feat/integration-1008`）：`25bdfb1` schema 3 建置層 → `c6b08fd` 網站 schema 3 → `4fe6b50` 文件 → `3ad23c0` 簡報與交付
 - **備份**（10/6 11:40，整合開始前）：`~/Documents/Vibe-Coding/_backups/`
   - `training-advisor-worktree-2026-10-06.tar.gz`：training-advisor 整個工作樹（含未追蹤檔與修改過的 .gitignore；不含 slides/node_modules 與 .git）；`training-advisor-HEAD.txt` 記 HEAD（`f835ea8`）
@@ -31,6 +31,10 @@
 | 目標賽事等速通過時間（首頁賽事卡，可展開） | 完成（10/6 16:30） | `races[].even_splits` 選用欄位，schema 仍是 3；簡報沒有更動 |
 | P1：行程衝突、本機 RPE／筆記、完整歷史快照檢視 | 未開始 | 歷史快照：課表頁已能看每一版 |
 | **10/14：本機伺服器與同步頁**（`server.py`、`sync.py`、`notify_line.py`、`ai.py`、`scripts/run_server.sh`） | 完成 | Garmin 網頁登入與同步、今天起的 Coach 課表、LINE 推播（手機已收到；手錶未收到，見下）、Claude API 回顧（**未用真實金鑰實測**） |
+| **10/15：自動化** | 完成 | 同步頁「自動同步」（每 15 分鐘，伺服器開著才跑；失敗也要等滿 15 分鐘才重試）、「AI 自動解說」（同步後替今天／明天的課寫課前解說、替新跑步寫練後解說；已有的不重寫）。兩者預設關閉，狀態存在 `data/real/.secrets/server_state.json` |
+| **10/15：金鑰與 AI** | 完成 | 同步頁可檢查 Claude 金鑰（`models.list`，不花額度）或貼上新金鑰（驗證通過才寫入 `.env.local`，`envfile.py`）；課表頁「產生課前 AI 解說」（`ai.generate_pre`，依據綁定 Coach 快照路徑；跑步後產生標成回溯）；AI 預設 `claude-sonnet-5-5`（`COACH_LOG_AI_MODEL` 可改）。已用真實金鑰產生過 10/15 Sprint 課前解說 |
+| **10/15：易讀性** | 完成 | 首頁「今天的課」一句白話課表＋計畫時間軸；活動頁只留一個「AI 解說」區塊、順序改成分數 → AI → 細節；趨勢、身體組成頁頂部「重點」卡（`trend_highlights`、`body_highlights`）；週課表改成週一到週日（過去的日子用 FIT 內嵌課表）；深色模式熱度圖月份、整頁焦點框 |
+| **10/15：Day 2 簡報** | 完成 | 精簡版 `coachlog-deck05-day2-short.pptx`（9 頁，逐字稿用這份）、完整版 `coachlog-deck04-day2.pptx`（22 頁）；兩份都在根目錄、gitignored，由 scratchpad 的 `make_deck04.py`／`make_deck05.py` 從 deck03 產生 |
 | **10/14：執行分數 v2**（`rules.json`） | 完成 | 沒跑到的時間算 0、不完美最高 99；同時顯示 Garmin 的分數。10/8 Tempo 38%（Garmin 19%） |
 | **Day 2（10/15）展示材料** | 完成 | `presentation/day2-demo-runsheet.md`、`script-day2-7min.md`、根目錄 `coachlog-deck04-day2.pptx`／`.pdf`（17 頁，gitignored） |
 | 部署 | 受阻（需使用者決定） | 涉及對外公開與健康資料；不可自行部署 |
@@ -39,7 +43,7 @@
 
 ```bash
 cd ~/Documents/Vibe-Coding/coach-log
-python3 -m unittest discover -s tests    # 100 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
+python3 -m unittest discover -s tests    # 117 項；Python 3.9.6（/usr/bin/python3）與 3.14 都通過
 python3 build.py --dataset demo          # → site/data/demo/site.json（任何電腦都能跑）
 python3 build.py                         # → site/data/real/site.json（需要本機 data/real/）
 node serve.mjs 8123                      # http://localhost:8123 （真實）、http://localhost:8123/?data=demo （示範）
@@ -64,7 +68,7 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 ## 已知問題與未驗證事項
 
 - **10/14 LINE 通知**：手機 LINE 收得到，Garmin 手錶沒收到；最可能是 Mac 版 LINE 的「登入電腦版時停用智慧手機版提醒功能」。同步頁有「檢查 LINE 設定（不傳訊息）」與手錶檢查清單。
-- **Claude API 回顧沒有用真實金鑰跑過**；會花使用者的錢，要他自己按或先問。
+- 「AI 自動解說」與手動按鈕都會花使用者的 Claude API 額度（Sonnet 5.5 每份約台幣 1 元）；不要替他打開或按下。
 - 執行分數是本站規則，和 Garmin 的分數不一定一樣（10/5 Sprint 本站 80、Garmin 100，因為本站跑太快也扣分）。
 - `presentation/script-day1-5min.md` 有使用者未提交的修改；第 111 行「只保存加密的登入憑證」不正確（憑證沒有加密，只限檔案權限），待他決定怎麼改。
 
@@ -94,7 +98,13 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 - 預覽：`~/Downloads/.claude/launch.json` 與 `~/Documents/Vibe-Coding/.claude/launch.json` 都有 `coach-log`（`node serve.mjs 8123`）與 `coach-log-slides`（8124）。
 - 簡報檢查：沒有 LibreOffice。PowerPoint 匯出要存到它的沙盒資料夾 `~/Library/Containers/com.microsoft.Powerpoint/Data/`。
 
-## 下一位 AI 最適合先做的 3 件事（10/14 更新）
+## 下一位 AI 最適合先做的 3 件事（10/15 更新）
+
+1. **Azure 第一階段**：把 `server.py` 包成容器放上 Azure（Container Apps＋Azure Files 掛 `data/real`），前面加 Azure 內建登入只開放他本人；**最優先實測 Garmin 會不會擋雲端 IP 的登入**。需要他安裝 Azure CLI 並自己 `az login`。
+2. **Azure 第二階段**：多人帳號、每人資料分開、LINE 帳號綁定（webhook＋綁定碼）、Key Vault 加密憑證、計時器同步；有公開網址後設定 `COACH_LOG_PUBLIC_URL`。
+3. InBody 網頁登入與同步；`profile.json` 與文件數字自動產生（單一資料來源的剩餘兩項）。
+
+### 10/14 的待辦（大多已完成，留作紀錄）
 
 1. **10/15 展示前**：照 `presentation/day2-demo-runsheet.md` 的清單檢查；在同步頁按一次「同步 Garmin」抓當天課表。
 2. 解決手錶收不到 LINE 通知（先查 Mac 版 LINE 的提醒設定）。

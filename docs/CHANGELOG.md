@@ -1,5 +1,29 @@
 # 變更紀錄（CHANGELOG）
 
+## 2026-10-15（branch `feat/integration-1008`，Day 2 展示當天）
+
+### 新增
+
+| 項目 | 檔案 | 理由／影響 | 驗證 |
+|---|---|---|---|
+| 自動同步（每 15 分鐘，預設關閉） | `server.py`（`auto_sync_loop`）、`sync.py`（`auto_sync_due`） | 跑完不用開網頁就收到 LINE；失敗後也要等滿 15 分鐘才重試，不連續打 Garmin | `KeysAndAutoSync` 測試；使用者實際開啟 |
+| AI 自動解說（預設關閉） | `server.py`（`auto_ai`）、`ai.py`（`todo`） | 同步後補寫缺的課前／練後解說；LINE 先送、AI 後寫；已有的不重寫 | 真實資料：Coach 改了 10/15 課表後自動替新版本寫了一份 |
+| 課前 AI 解說按鈕 | `ai.py`（`evidence_items_pre`、`generate_pre`）、`site/js/views/plan.js` | 一般使用者沒有 Claude Code；依據綁定 Coach 快照路徑，build.py 重新核對 | `AIPreRun` 測試 |
+| Claude 金鑰檢查與網頁設定 | `ai.py`（`check_key`）、`envfile.py`、`site/js/views/sync.js` | 10/15 金鑰無效時看不出原因；驗證通過才寫入 `.env.local` | 使用者實測「金鑰有效」 |
+| 安全的重新登入、LINE 廣播 | `sync.py`（`GarminSession._finish`）、`notify_line.py`（`broadcast`） | 展示時現場登入失敗不掉線、換別人帳號會被擋；全場收通知 | `GarminRelogin`、`LineCheck` 測試 |
+| 首頁白話課表＋計畫時間軸；趨勢、身體組成「重點」卡 | `site/js/views/common.js`、`home.js`、`build.py`（`trend_highlights`、`body_highlights`） | 老師回饋：易讀性 | `Highlights`、`WeekView` 測試；瀏覽器桌面／375 px／深色 |
+| Day 2 簡報、逐字稿、流程表 | `presentation/script-day2-7min.md`、`day2-demo-runsheet.md` | 照老師 Demo Day 五段順序；精簡版 9 頁，計時排到 6:30 | PowerPoint 匯出 PDF 檢查 |
+
+### 修改
+
+| 項目 | 檔案 | 理由／影響 |
+|---|---|---|
+| 活動頁只留一個「AI 解說」區塊；順序改成分數 → AI → 細節 → 配對 | `site/js/views/activity.js`、`ai-actions.js` | 原本「AI 解說」「AI 回顧」分兩段，使用者不知道用哪個 |
+| 週課表改成週一到週日；過去的日子用 FIT 內嵌課表 | `build.py`（`normalize_plan`）、`context_report.py` | 10/12 舊快照寫 Sprint，實際跑的是 Base |
+| AI 預設改 Sonnet 5.5；Opus／Fable 才用伺服器端拒答備援 | `ai.py` | 成本減半、速度較快 |
+| 雲端版預設開示範資料 | `site/js/app.js` | Vercel 部署只放合成資料 |
+
+
 ## 2026-10-14（branch `feat/integration-1008`，老師 10/8 回饋：登入、天氣、分數＋推播、可讀性、長期維護）
 
 ### 新增
