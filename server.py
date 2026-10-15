@@ -21,8 +21,13 @@ Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 
     GET  /api/ai/prompt?activity_id=…  the same prompt as text, for your own AI subscription
     POST /webhook/line        LINE events (signature-checked): remembers who added the bot
 
-Listens on 127.0.0.1 only. POSTs from the page must carry the X-Coach-Log header, so another
+Listens on 127.0.0.1 by default. POSTs from the page must carry the X-Coach-Log header, so another
 site open in the same browser cannot trigger them. Real data only (data/real); the demo stays static.
+
+In a container (Azure Container Apps) it listens on 0.0.0.0, but only behind Azure's built-in sign-in:
+COACH_LOG_AUTH=azure must be set or it refuses to start, every request must carry the
+X-MS-CLIENT-PRINCIPAL-NAME header Azure adds after sign-in, and COACH_LOG_ALLOWED_USERS (comma-separated
+emails) can limit who that is. /api/health and the LINE webhook are the only open paths.
 """
 
 from __future__ import annotations
@@ -50,8 +55,21 @@ import sync  # noqa: E402
 DATA = ROOT / "data" / "real"
 STATE = DATA / ".secrets" / "server_state.json"
 LOCK = threading.Lock()  # one sync / rebuild at a time
-ENV_FILE = ROOT / ".env.local"
+ENV_FILE = Path(os.environ.get("COACH_LOG_ENV_FILE") or ROOT / ".env.local")
 AUTO_MINUTES = 15
+OPEN_PATHS = {"/api/health", "/webhook/line"}  # reachable without signing in (probes, LINE's servers)
+PUBLIC = False  # set in main(): listening beyond this computer, so the sign-in header is required
+
+
+def access_ok(path: str, headers, public: bool, allowed: str = "") -> bool:
+    """Local: everything. Public: open paths, or a request Azure has signed in (optionally one of `allowed`)."""
+    if not public or path in OPEN_PATHS:
+        return True
+    user = (headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or "").strip().lower()
+    if not user:
+        return False
+    names = {u.strip().lower() for u in allowed.split(",") if u.strip()}
+    return not names or user in names
 SESSION = sync.GarminSession(DATA)
 
 
@@ -207,8 +225,18 @@ class Handler(SimpleHTTPRequestHandler):
         return json.loads(raw) if raw else {}
 
     # ── routes ──
+    def denied(self) -> bool:
+        if access_ok(urlparse(self.path).path, self.headers, PUBLIC, os.environ.get("COACH_LOG_ALLOWED_USERS", "")):
+            return False
+        self.reply(HTTPStatus.UNAUTHORIZED, {"error": "需要先登入（Azure 內建登入），而且帳號在允許名單內"})
+        return True
+
     def do_GET(self):
+        if self.denied():
+            return
         url = urlparse(self.path)
+        if url.path == "/api/health":
+            return self.reply(200, {"ok": True})
         if url.path == "/api/status":
             return self.reply(200, self.status())
         if url.path == "/api/ai/check":
@@ -231,6 +259,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.denied():
+            return
         path = urlparse(self.path).path
         if path == "/webhook/line":
             return self.line_webhook()
@@ -362,11 +392,23 @@ class Handler(SimpleHTTPRequestHandler):
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--port", type=int, default=8130)
+    p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 in a container, behind Azure sign-in only")
     a = p.parse_args(argv)
+    global PUBLIC
+    PUBLIC = a.host not in ("127.0.0.1", "localhost", "::1")
+    if PUBLIC and os.environ.get("COACH_LOG_AUTH") != "azure":
+        print("✗ 對外開放（--host 不是本機）時必須設定 COACH_LOG_AUTH=azure，並在 Azure 開啟內建登入；否則誰都看得到你的資料", file=sys.stderr)
+        return 1
+    envfile.load(ENV_FILE)  # run_server.sh already sourced it locally; a container reads it here
     if not DATA.exists():
         print(f"✗ {DATA} 不存在：這個伺服器只服務本機的真實資料", file=sys.stderr)
         return 1
-    server = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    if not build.default_out("real").exists():
+        try:  # first start in a fresh container: build the site from whatever data is mounted
+            rebuild()
+        except build.BuildError as e:
+            print(f"! 第一次建置失敗：{e}", file=sys.stderr)
+    server = ThreadingHTTPServer((a.host, a.port), Handler)
     print(f"Coach Log → http://localhost:{a.port}  （Ctrl+C 結束）")
     print(f"  LINE：{'已設定' if notify_line.configured() else '未設定（LINE_CHANNEL_ACCESS_TOKEN）'}　"
           f"AI：{'已設定' if ai.configured() else '未設定（ANTHROPIC_API_KEY）'}")

@@ -22,6 +22,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from envfile import private
+
 API = "https://api.line.me/v2/bot/message"
 
 
@@ -50,7 +52,7 @@ def remember_user(data_dir: Path, user_id: str) -> None:
         f = users_file(data_dir)
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(json.dumps(users + [user_id]))
-        os.chmod(f, 0o600)
+        private(f)
 
 
 def verify_signature(body: bytes, signature: str) -> bool:

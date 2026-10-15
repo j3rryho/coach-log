@@ -1,0 +1,14 @@
+# never in the image: personal data, keys, local tooling, decks
+data/
+site/data/
+.env.local
+.venv/
+.git/
+presentation/
+node_modules/
+tests/
+docs/
+**/__pycache__/
+*.pptx
+*.pdf
+*.png

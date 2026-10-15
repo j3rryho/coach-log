@@ -27,6 +27,8 @@ import os
 import zipfile
 from pathlib import Path
 
+from envfile import private
+
 ROOT = Path(__file__).resolve().parent
 SERVER = "coach-log sync (python-garminconnect)"
 TZ = dt.timezone(dt.timedelta(hours=8))
@@ -66,8 +68,8 @@ def stamp(t: dt.datetime) -> str:
 def token_dir(data_dir: Path) -> Path:
     path = data_dir / ".secrets" / "garmin"
     path.mkdir(parents=True, exist_ok=True)
-    os.chmod(path.parent, 0o700)
-    os.chmod(path, 0o700)
+    private(path.parent)
+    private(path)
     return path
 
 
@@ -148,11 +150,11 @@ class GarminSession:
                             "目前一台電腦只服務一位使用者；要換人請先按「登出並刪除登入憑證」。")
         client.client.dump(self._store())
         for f in token_dir(self.data_dir).iterdir():
-            os.chmod(f, 0o600)
+            private(f)
         if name:
             f = account_file(self.data_dir)
             f.write_text(json.dumps({"display_name": name, "full_name": getattr(client, "full_name", None)}, ensure_ascii=False))
-            os.chmod(f, 0o600)
+            private(f)
         self.client = client
 
     def logout(self):

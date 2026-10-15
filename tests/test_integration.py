@@ -1017,6 +1017,41 @@ class KeysAndAutoSync(unittest.TestCase):
         self.assertFalse(sync.auto_sync_due(failing, now))  # retried every 15 minutes, not every check
 
 
+class ContainerMode(unittest.TestCase):
+    """server.py on 0.0.0.0 (Azure Container Apps): only behind Azure's sign-in."""
+
+    @classmethod
+    def setUpClass(cls):
+        import server
+        cls.server = server
+
+    def test_local_is_open_public_needs_a_signed_in_user(self):
+        ok = self.server.access_ok
+        self.assertTrue(ok("/api/status", {}, public=False))
+        self.assertFalse(ok("/api/status", {}, public=True))
+        self.assertFalse(ok("/", {}, public=True))
+        self.assertTrue(ok("/api/health", {}, public=True))
+        self.assertTrue(ok("/webhook/line", {}, public=True))
+        signed = {"X-MS-CLIENT-PRINCIPAL-NAME": "Runner@Example.com"}
+        self.assertTrue(ok("/", signed, public=True))
+        self.assertTrue(ok("/", signed, public=True, allowed="runner@example.com, coach@example.com"))
+        self.assertFalse(ok("/", signed, public=True, allowed="someone@example.com"))
+
+    def test_public_host_refuses_to_start_without_azure_sign_in(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("COACH_LOG_AUTH", None)
+            self.assertEqual(self.server.main(["--host", "0.0.0.0", "--port", "0"]), 1)
+
+    def test_env_file_lines_fill_only_missing_variables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = Path(tmp) / "env.local"
+            env.write_text("# comment\nexport LINE_USER_ID=U1\nANTHROPIC_API_KEY='sk-ant-x'\n")
+            environ = {"LINE_USER_ID": "already"}
+            self.assertEqual(envfile.load(env, environ), ["LINE_USER_ID", "ANTHROPIC_API_KEY"])
+            self.assertEqual(environ, {"LINE_USER_ID": "already", "ANTHROPIC_API_KEY": "sk-ant-x"})
+            self.assertEqual(envfile.load(Path(tmp) / "missing", {}), [])
+
+
 class FakeGarminModule:
     """Stands in for python-garminconnect: login() succeeds as `name`, or raises when name is None."""
 
