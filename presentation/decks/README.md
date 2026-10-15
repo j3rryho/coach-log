@@ -47,4 +47,6 @@ python3 presentation/decks/tools/make_deck05.py presentation/decks/2026-10-15-az
 
 最後那串數字是要保留的投影片 id：封面、回饋、技術、部署、流程、踩過的坑、Code Review、分數、範圍、下一步、結尾。PDF 用 PowerPoint 開檔後「另存為 PDF」。投影片上的測試數、行數是 10/15 12:30 的數字，要更新就改 `make_deck06.py`。
 
+截圖：封面與趨勢頁 4 張在 10/15 13:36 重截（`presentation/capture.mjs`，用本機歷史＋線上版合併的資料建置）；10/14 的舊截圖留在 `2026-10-15-day2/images-10-14/`，deck04 是用它們做的。
+
 `make_deck04.py` 是 10/15 早上產生 deck04 時的版本，留著對照；它讀的 deck03 路徑寫在命令列參數，現在要改用上面的新位置。

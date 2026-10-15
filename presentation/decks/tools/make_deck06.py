@@ -44,14 +44,16 @@ for old, new in [('AI 解說 3 份：含 10/8 Tempo 課前解說', 'AI 解說 5 
                  ('部署：先本機，雲端視隱私再決定', '部署：Azure（只開放本人）')]:
     sub('ppt/slides/slide14.xml', old, new)
 
-# 10/14 data: cover screenshot with the score card; trend numbers from site.json (trends, hrv)
+# screenshots retaken 10/15 13:36 (presentation/capture.mjs on that build); the 10/14 ones are kept in
+# presentation/decks/2026-10-15-day2/images-10-14/
 files['ppt/media/image1.png'] = open('presentation/images/shot-mobile-home.png', 'rb').read()
 for media, shot in (('image7', 'shot-trends-heatmap'), ('image8', 'shot-trends-monthly-hover'), ('image9', 'shot-trends-hrv-padded')):
     files[f'ppt/media/{media}.png'] = open(f'presentation/images/{shot}.png', 'rb').read()
-for old, new in [('長期趨勢：1,481 筆活動與 90 晚 HRV', '長期趨勢：1,495 筆活動與 98 晚 HRV'),
-                 ('603／693', '609／701'),
-                 ('−106 km', '−124 km'),
-                 ('今年 1/1–10/6 跑量 vs 去年同一段日期', '今年 1/1–10/14 跑量 vs 去年同一段日期')]:
+# numbers from the 10/15 13:35 build (local history + the online copy), the same build the screenshots come from
+for old, new in [('長期趨勢：1,481 筆活動與 90 晚 HRV', '長期趨勢：1,496 筆活動與 99 晚 HRV'),
+                 ('603／693', '610／702'),
+                 ('−106 km', '−133 km'),
+                 ('今年 1/1–10/6 跑量 vs 去年同一段日期', '今年 1/1–10/15 跑量 vs 去年同一段日期')]:
     sub('ppt/slides/slide10.xml', old, new)
 
 # ── table pages, built from the table on slide 11 ──
