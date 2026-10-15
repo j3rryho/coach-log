@@ -146,7 +146,7 @@ function syncBlock(server) {
       h('p', { class: 'note' }, 'Garmin 不保留已經過去的課表，查不回來；所以每天同步一次，課表有變才會另存一份。'),
       button,
       autoSync(server),
-      last && h('p', { class: 'note' }, `上次${last.trigger ?? '同步'} ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料；${coachText(last.coach)}。`),
+      last && h('p', { class: 'note' }, `上次${last.trigger ?? '同步'} ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料；${coachText(last.coach)}${aiText(last.ai) || (server.auto_ai?.enabled ? '；AI 解說：沒有需要新寫的' : '')}。`),
       !server.garmin.logged_in && h('p', { class: 'note' }, '先登入 Garmin 才能同步。'),
       out
     )
