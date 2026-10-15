@@ -1,6 +1,6 @@
 import { h, clear } from '../dom.js';
 import { stamp } from '../format.js';
-import { post, get } from '../api.js';
+import { post, get, status } from '../api.js';
 import { section } from './common.js';
 
 // 「同步」 page (server.py only): Garmin login, sync button, LINE and AI status.
@@ -137,7 +137,7 @@ function syncBlock(server) {
       const r = await post('api/sync');
       const sent = (r.notified ?? []).filter((n) => n.sent).length;
       const failed = (r.notified ?? []).find((n) => n.error);
-      out.textContent = `完成：${r.activities} 筆活動、${r.runs} 筆跑步，新增 ${r.new_runs.length} 筆跑步的詳細資料；${coachText(r.coach)}` +
+      out.textContent = `完成：${r.activities} 筆活動、${r.runs} 筆跑步，新增 ${r.new_runs.length} 筆跑步的詳細資料；${coachText(r.coach)}${extrasText(r)}` +
         (sent ? `；LINE 已送出 ${sent} 則` : '') + (failed ? `；LINE 失敗：${failed.error}` : '') + aiText(r.ai) + '。重新載入中…';
       setTimeout(() => location.reload(), 1200);
     } catch (err) {
@@ -150,15 +150,61 @@ function syncBlock(server) {
     h(
       'div',
       { class: 'card' },
-      h('p', { style: 'margin-top:0' }, '讀取最近 14 天的活動，和今天起的 Garmin Coach 課表（Garmin 通常給 7 天）；新的跑步會下載 FIT 檔算執行分數，並傳 LINE 通知。'),
+      h('p', { style: 'margin-top:0' }, '讀取最近 14 天的活動，和今天起的 Garmin Coach 課表（Garmin 通常給 7 天）；新的跑步會下載 FIT 檔算執行分數，並傳 LINE 通知。行事曆上的比賽每天讀一次，夜間 HRV 每 6 小時讀一次。'),
       h('p', { class: 'note' }, 'Garmin 不保留已經過去的課表，查不回來；所以每天同步一次，課表有變才會另存一份。'),
       button,
       autoSync(server),
       last && h('p', { class: 'note' }, `上次${last.trigger ?? '同步'} ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料${last.older_runs_not_notified ? `（其中 ${last.older_runs_not_notified} 筆超過一天，不傳 LINE）` : ''}；${coachText(last.coach)}${aiText(last.ai) || (server.auto_ai?.enabled ? '；AI 解說：沒有需要新寫的' : '')}。`),
       !server.garmin.logged_in && h('p', { class: 'note' }, '先登入 Garmin 才能同步。'),
-      out
+      out,
+      server.garmin.logged_in && history(server)
     )
   );
+}
+
+/** 「；賽事 2 場；HRV 1 晚」 for the parts of a sync that ran this time (they run daily / every 6 hours). */
+function extrasText(r) {
+  return (r.races?.status === 'saved' ? `；賽事 ${r.races.races} 場` : '') + (r.hrv?.status === 'saved' ? `；HRV ${r.hrv.nights} 晚` : '');
+}
+
+/** Once per account: years of activity lists and 90 nights of HRV, so the trends page can compare with last year. */
+function history(server) {
+  const out = h('p', { class: 'note', role: 'status', 'aria-live': 'polite' });
+  const show = (b) => {
+    if (!b) return '';
+    if (b.running) return `回補中…（${stamp(b.started_at)} 開始，通常要 1–3 分鐘；可以先離開這頁）`;
+    if (b.error) return `上次回補沒有完成：${b.error}`;
+    const fetched = (b.years ?? []).filter((y) => y.activities != null).map((y) => y.year);
+    return `上次回補 ${stamp(b.finished_at)}：${b.activities} 筆活動（${fetched.length ? `${fetched.join('、')} 年` : '各年份之前都存過了'}）、HRV ${b.hrv_nights} 晚。`;
+  };
+  const button = h('button', { class: 'chip', type: 'button', onclick: async () => {
+    button.disabled = true;
+    out.textContent = '開始回補…';
+    try {
+      await post('api/sync/history');
+      setTimeout(poll, 3000);
+    } catch (err) {
+      out.textContent = err.message;
+      button.disabled = false;
+    }
+  } }, '抓完整歷史（過去 5 年的活動＋90 晚 HRV）');
+  const poll = async () => {
+    const b = (await status())?.backfill;
+    out.textContent = show(b);
+    if (b?.running) return setTimeout(poll, 5000);
+    if (b && !b.error) {
+      out.textContent += ' 重新載入中…';
+      setTimeout(() => location.reload(), 1500);
+    } else button.disabled = false;
+  };
+  out.textContent = show(server.backfill);
+  if (server.backfill?.running) {
+    button.disabled = true;
+    setTimeout(poll, 5000);
+  }
+  return h('div', { style: 'margin-top:16px' },
+    h('p', { class: 'note' }, '長期趨勢要和去年同期比，需要以前的活動清單。按一次就好；已經完整存過的年份會跳過，Garmin 偶爾會限流，失敗就隔一段時間再按。'),
+    button, out);
 }
 
 /** 「；AI 解說產生 2 份」, plus the first failure if any. */

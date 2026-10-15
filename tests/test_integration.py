@@ -1019,6 +1019,107 @@ class KeysAndAutoSync(unittest.TestCase):
         self.assertFalse(sync.auto_sync_due(failing, now))  # retried every 15 minutes, not every check
 
 
+RACE = {"id": 11, "itemType": "event", "date": "2026-12-20", "title": "Taipei Marathon", "isRace": True, "primaryEvent": True,
+        "subscribed": True, "completionTarget": {"unitType": "distance", "unit": "kilometer", "value": 21.0975},
+        "eventTimeLocal": {"startTimeHhMm": "06:30", "timeZoneId": "Asia/Taipei"}, "shareableEventUuid": "u-11"}
+
+
+class FakeGarminExtras:
+    """Calendar feeds, nightly HRV and yearly activity lists, recording every (read-only) call."""
+
+    def __init__(self, no_hrv=()):
+        self.calls, self.no_hrv = [], set(no_hrv)
+
+    def get_scheduled_workouts(self, year, month):
+        self.calls.append(f"calendar {year}-{month:02d}")
+        items = [{"itemType": "workout", "date": f"{year}-{month:02d}-01", "title": "Base"}]
+        if (year, month) == (2026, 12):
+            items += [RACE, dict(RACE)]  # the same race twice: kept once
+        return {"calendarItems": items}
+
+    def connectapi(self, path):
+        self.calls.append(path)
+        return {"eventCustomization": {"customGoal": {"unitType": "time", "unit": "second", "value": 5550}}}
+
+    def get_hrv_data(self, date):
+        self.calls.append(f"hrv {date}")
+        if date in self.no_hrv:
+            return None
+        return {"hrvSummary": {"lastNightAvg": 50.44, "weeklyAvg": 52, "status": "BALANCED"}}
+
+    def get_activities_by_date(self, start, end):
+        self.calls.append(f"list {start}")
+        year = start[:4]
+        return [{"activityId": int(year) * 10 + i, "activityName": f"Run {year}", "activityType": {"typeKey": "running"},
+                 "startTimeLocal": f"{year}-03-0{i + 1} 07:00:00", "distance": 10000.0, "duration": 3000.0} for i in range(2)]
+
+
+class RacesAndHrv(unittest.TestCase):
+    """Races and nightly HRV from the web-page sync, in the JSON the MCP tools returned; not every 15 minutes."""
+
+    def test_calendar_feed_becomes_the_race_list(self):
+        g = FakeGarminExtras()
+        months, details = sync.fetch_calendar(g, dt.date(2026, 11, 1), dt.date(2026, 12, 31))
+        doc = sync.convert_calendar_events(months, details, "2026-11-01", "2026-12-31")
+        self.assertEqual(doc["count"], 1)  # workouts in the same feed are not events; the repeat is dropped
+        race = doc["events"][0]
+        self.assertEqual((race["title"], race["distance_meters"], race["goal_time_seconds"], race["primary_event"]),
+                         ("Taipei Marathon", 21097.5, 5550.0, True))
+        self.assertEqual(g.calls.count("/calendar-service/event/11"), 1)
+        self.assertEqual(sync.convert_calendar_events(months, {}, "2026-11-01", "2026-11-30")["count"], 0)
+
+    def test_hrv_nights_without_a_value_are_left_out(self):
+        doc = sync.convert_hrv({"2026-10-07": {"hrvSummary": {"lastNightAvg": 49.96, "status": "BALANCED"}}, "2026-10-08": None},
+                               "2026-10-07", "2026-10-08")
+        self.assertEqual(doc["trend"], [{"date": "2026-10-07", "last_night_avg_hrv_ms": 50.0, "status": "BALANCED"}])
+        self.assertEqual((doc["days_with_data"], doc["period_avg_hrv_ms"]), (1, 50.0))
+
+    def test_races_daily_hrv_every_six_hours_and_the_build_reads_both(self):
+        tz = sync.TZ
+        with TempDemo() as d:
+            folder = d.dir / "raw" / "2026-10-08-sync"
+            folder.mkdir()
+            g = FakeGarminExtras()
+            now = dt.datetime(2026, 10, 8, 8, 0, tzinfo=tz)
+            races = sync.sync_races(g, d.dir, folder, now, sync.stamp(now), "0800", log=QUIET)
+            hrv = sync.sync_hrv(g, d.dir, folder, now, sync.stamp(now), "0800", log=QUIET)
+            self.assertEqual((races["status"], races["races"], hrv["status"]), ("saved", 1, "saved"))
+            self.assertIn("hrv 2026-10-08", g.calls)
+            self.assertLessEqual(sum(c.startswith("hrv") for c in g.calls), 3)  # only since the last capture, not 30 nights
+            later = now + dt.timedelta(hours=1)
+            self.assertEqual(sync.sync_races(g, d.dir, folder, later, sync.stamp(later), "0900", log=QUIET)["status"], "not_due")
+            self.assertEqual(sync.sync_hrv(g, d.dir, folder, later, sync.stamp(later), "0900", log=QUIET)["status"], "not_due")
+            self.assertTrue(all(c.startswith(("calendar", "/calendar-service/event", "hrv")) for c in g.calls))
+            site = d.build(as_of="2026-10-08T09:00+08:00")
+        race = next(r for r in site["races"] if r["title"] == "Taipei Marathon")
+        self.assertEqual((race["goal_time_s"], race["even_splits"]["points"][-1]["elapsed_s"]), (5550.0, 5550))
+        self.assertIn("2026-10-08", [n["date"] for n in site["hrv"]["days"]])
+
+    def test_history_backfill_skips_years_already_saved(self):
+        class Session:
+            def __init__(self, client):
+                self.client = client
+
+            def resume(self):
+                return self.client
+
+        g = FakeGarminExtras(no_hrv={"2026-09-01"})  # before the demo's own HRV (9/8–10/7)
+        noon = dt.datetime(2026, 10, 8, 12, 0, tzinfo=sync.TZ)
+        with TempDemo() as d, mock.patch.object(sync, "now_local", return_value=noon):
+            first = sync.backfill(Session(g), d.dir, years=2, hrv_nights=40, log=QUIET)
+            self.assertEqual([y["year"] for y in first["years"]], [2026, 2025, 2024])
+            self.assertEqual(first["activities"], 6)
+            asked = sum(c.startswith("hrv") for c in g.calls)
+            self.assertLessEqual(asked, 40)  # nights the demo already had are not asked again
+            g.calls.clear()
+            again = sync.backfill(Session(g), d.dir, years=2, hrv_nights=40, log=QUIET)
+            self.assertEqual([y.get("status") for y in again["years"]], [None, "already_saved", "already_saved"])
+            self.assertEqual([c for c in g.calls if c.startswith("list")], ["list 2026-01-01"])  # this year: always again
+            self.assertEqual([c for c in g.calls if c.startswith("hrv")], ["hrv 2026-09-01"])  # only the night with no value
+            site = d.build(as_of="2026-10-08T12:00+08:00")
+        self.assertTrue({20240, 20250, 20260} <= {a["id"] for a in site["activities"]})
+
+
 class FreshRunsOnly(unittest.TestCase):
     """A first sync finds two weeks of "new" runs; only the ones that just finished get a LINE message."""
 

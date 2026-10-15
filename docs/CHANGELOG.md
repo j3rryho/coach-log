@@ -14,6 +14,8 @@
 | 首頁白話課表＋計畫時間軸；趨勢、身體組成「重點」卡 | `site/js/views/common.js`、`home.js`、`build.py`（`trend_highlights`、`body_highlights`） | 老師回饋：易讀性 | `Highlights`、`WeekView` 測試；瀏覽器桌面／375 px／深色 |
 | Azure 第一階段：容器上線（登入前一律 401） | `Dockerfile`、`deploy/azure-template.yaml`、`scripts/azure_github_login.sh`、`scripts/azure_secrets.sh`、`docs/AZURE.md` | 線上版要做到本機版能做的事；學生帳號不能建 Microsoft 登入，改 GitHub 登入；金鑰由使用者自己的終端機設定，不經過對話 | Azure 實測：健康檢查 200、未登入 401、偽造本人標頭 401、`..` 繞路 401；腳本用假的 `az` 測過只印名稱 |
 | 容器模式必須有允許名單；拒絕含 `.`／`..` 的路徑 | `server.py`（`access_ok`、`allowed_names`） | 任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關；免登入路徑不能被拿來繞到資料檔 | `ContainerMode` 測試（122 項全過） |
+| 網站同步自己抓目標賽事（每天）與夜間 HRV（每 6 小時）；同步頁「抓完整歷史」 | `sync.py`（`sync_races`、`sync_hrv`、`backfill`，轉換器移植自 garmin_mcp，MIT）、`server.py`（`/api/sync/history`、`run_backfill`）、`site/js/views/sync.js` | 線上版的目標賽事、HRV、去年同期比較原本只靠本機 MCP；多人版每個新帳號都需要 | `RacesAndHrv` 測試（含節流與跳過已存年份）；130 項全過 |
+| 本機歷史資料上傳到 Azure Files | （資料，不在 git） | 線上版的趨勢、身體組成、目標賽事要和本機一樣 | 先合併再在本機建置驗證；上傳後重啟、重新建置成功 |
 | 簡報整理到 `presentation/decks/`（依場次分資料夾）＋索引；產生簡報的腳本進 git | `presentation/decks/README.md`、`presentation/decks/tools/`、`presentation/.gitignore` | 簡報原本散在根目錄、`presentation/`、`presentation/archive/`；腳本原本只在暫存資料夾 | `git status` 只看得到 README 與腳本 |
 | Azure 版簡報 deck06（完整 24 頁、精簡 11 頁） | `presentation/decks/tools/make_deck06.py` | 技術棧、部署圖、流程、Code Review、架構、範圍、下一步改成 Azure；新增「踩過的坑」 | PowerPoint 開檔匯出 PDF、改過的頁逐頁看圖 |
 | 只通知 24 小時內的新跑步 | `server.py`（`recent_runs`、`run_sync`）、`site/js/views/sync.js` | 線上版第一次同步把兩週的跑步都當新的，一次傳了 6 則 LINE；多人版每個新使用者都會遇到。AI 自動解說同規則，免得第一次就替舊跑步花錢 | `FreshRunsOnly` 測試 |

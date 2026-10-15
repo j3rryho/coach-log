@@ -19,6 +19,7 @@ Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 
     POST /api/ai/review       {activity_id} → Claude API review, checked and saved, then rebuild
     POST /api/ai/preview      {snapshot_id} → Claude API pre-run briefing for a Coach workout, same checks
     GET  /api/ai/prompt?activity_id=…  the same prompt as text, for your own AI subscription
+    POST /api/sync/history    {} → 202; in the background: years of activity lists + 90 nights of HRV
     POST /webhook/line        LINE events (signature-checked): remembers who added the bot
 
 Listens on 127.0.0.1 by default. POSTs from the page must carry the X-Coach-Log header, so another
@@ -245,6 +246,27 @@ def run_sync(why: str) -> dict:
     return result
 
 
+def run_backfill() -> None:
+    """In the background: years of activity lists and 90 nights of HRV, then rebuild. The caller holds LOCK;
+    it is released here. Progress is in server_state (`backfill`), which the sync page polls."""
+    started = sync.stamp(sync.now_local())
+    try:
+        state = load_state()
+        state["backfill"] = {"running": True, "started_at": started}
+        save_state(state)
+        try:
+            outcome = sync.backfill(SESSION, DATA, log=lambda line: sys.stderr.write(line + "\n"))
+            rebuild()
+        except Exception as e:  # shown on the page; Garmin rate limiting is the usual one
+            traceback.print_exc()
+            outcome = {"error": f"{type(e).__name__}: {e}"[:300]}
+        state = load_state()
+        state["backfill"] = {**outcome, "running": False, "started_at": started, "finished_at": sync.stamp(sync.now_local())}
+        save_state(state)
+    finally:
+        LOCK.release()
+
+
 def auto_sync_loop(stop: threading.Event) -> None:
     """While the server runs: every minute, sync if automatic sync is on and due."""
     while not stop.wait(60):
@@ -377,6 +399,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(200, {"status": "ok"})
             if path == "/api/sync":
                 return self.sync()
+            if path == "/api/sync/history":
+                if not LOCK.acquire(blocking=False):
+                    return self.reply(HTTPStatus.CONFLICT, {"error": "同步正在進行中，等一下再按"})
+                try:
+                    threading.Thread(target=run_backfill, daemon=True).start()
+                except Exception:
+                    LOCK.release()
+                    raise
+                return self.reply(HTTPStatus.ACCEPTED, {"started": True})
             if path == "/api/ai/auto":
                 state = load_state()
                 state.setdefault("auto_ai", {})["enabled"] = bool(self.json_body().get("enabled"))
@@ -440,6 +471,7 @@ class Handler(SimpleHTTPRequestHandler):
             "last_line": load_state().get("last_line"),
             "auto_sync": {**(load_state().get("auto_sync") or {}), "minutes": AUTO_MINUTES},
             "auto_ai": load_state().get("auto_ai") or {},
+            "backfill": load_state().get("backfill"),
         }
 
     def sync(self):
@@ -509,6 +541,10 @@ def main(argv=None) -> int:
               "任何 GitHub 帳號都能通過 Azure 登入，沒有名單就等於誰都能進來", file=sys.stderr)
         return 1
     envfile.load(ENV_FILE)  # run_server.sh already sourced it locally; a container reads it here
+    state = load_state() if STATE.exists() else {}
+    if (state.get("backfill") or {}).get("running"):  # the server stopped halfway through one
+        state["backfill"].update(running=False, error="伺服器重新啟動，回補中斷了；可以再按一次")
+        save_state(state)
     if not DATA.exists():
         print(f"✗ {DATA} 不存在：這個伺服器只服務本機的真實資料", file=sys.stderr)
         return 1

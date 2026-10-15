@@ -1,4 +1,5 @@
-"""Pull new Garmin data (activities and the Garmin Coach plan) into data/real/raw/<YYYY-MM-DD>-sync/ for build.py.
+"""Pull new Garmin data (activities, the Garmin Coach plan, races, nightly HRV) into data/real/raw/<YYYY-MM-DD>-sync/
+for build.py; backfill() fetches years of activity lists into <YYYY-MM-DD>-history/.
 
 Read-only on Garmin's side: only get_* / download calls and a GraphQL *query* (never a mutation); never set,
 create, delete or schedule.
@@ -546,8 +547,15 @@ def sync(session: GarminSession, data_dir: Path, days: int = 14, log=print) -> d
     except Exception as e:  # no Coach plan, or Garmin changed the endpoint: activities are still saved
         log(f"  Coach 課表讀取失敗（{type(e).__name__}）")
         coach = {"error": f"Coach 課表讀取失敗（{type(e).__name__}）"}
+    extras = {}
+    for name, step in (("races", sync_races), ("hrv", sync_hrv)):
+        try:
+            extras[name] = step(client, data_dir, folder, t, fetched, tag, log)
+        except Exception as e:  # these pages are extras: the activities and the plan are already saved
+            log(f"  {name} 讀取失敗（{type(e).__name__}）")
+            extras[name] = {"error": f"{type(e).__name__}"}
     return {"fetched_at": fetched, "range": [start, end], "activities": len(raw_list), "runs": len(runs),
-            "new_runs": new, "folder": folder.name, "coach": coach}
+            "new_runs": new, "folder": folder.name, "coach": coach, **extras}
 
 
 def sync_coach(client, data_dir: Path, folder: Path, today: dt.date, fetched: str, tag: str, log=print) -> dict:
@@ -596,6 +604,256 @@ def _latest_window(data_dir: Path, dates: list):
             if sorted(w["date"] for w in doc.get("workouts", [])) == dates and (best is None or e["fetched_at"] > best[0]):
                 best = (e["fetched_at"], doc)
     return best[1] if best else None
+
+
+# ── Races and nightly HRV: not every 15 minutes, they change at most once a day ──────────
+# Converters ported from Taxuspt/garmin_mcp (MIT License, © 2025 Alexandre Domingues,
+# garmin_mcp/calendar_events.py and training.py get_hrv_trend), so they write the JSON those tools returned.
+RACES_EVERY = dt.timedelta(hours=24)
+HRV_EVERY = dt.timedelta(hours=6)
+RACE_DAYS = 365
+HRV_NIGHTS = 30  # the first sync fills the last 30 nights; later ones only the nights since the last capture
+_DISTANCE_UNIT_TO_METERS = {"meter": 1.0, "kilometer": 1000.0, "yard": 0.9144, "mile": 1609.344}
+
+
+def _as_dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _clean_str(value):
+    return value.strip() or None if isinstance(value, str) else None
+
+
+def _month_range(start: dt.date, end: dt.date):
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        yield year, month
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+
+
+def _target_distance_meters(item: dict):
+    target = _as_dict(item.get("completionTarget"))
+    value, scale = target.get("value"), _DISTANCE_UNIT_TO_METERS.get(target.get("unit"))
+    if target.get("unitType") != "distance" or not isinstance(value, (int, float)) or isinstance(value, bool) or scale is None:
+        return None
+    return float(value) * scale
+
+
+def _goal_time_seconds(detail: dict):
+    goal = _as_dict(_as_dict(detail.get("eventCustomization")).get("customGoal"))
+    value = goal.get("value")
+    if goal.get("unitType") != "time" or goal.get("unit") != "second" or not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    return float(value)
+
+
+def _event_detail_path(item: dict):
+    """(key, connectapi path) of an event's detail, which holds the runner's own goal time."""
+    event_id, uuid = item.get("id"), _clean_str(item.get("shareableEventUuid"))
+    if isinstance(event_id, (int, str)) and not isinstance(event_id, bool):
+        return str(event_id), f"/calendar-service/event/{event_id}"
+    if uuid:
+        return uuid, f"/calendar-service/event/{uuid}/shareable"
+    return None, None
+
+
+def convert_calendar_events(months: dict, details: dict, start: str, end: str) -> dict:
+    """Garmin's monthly calendar feeds (+ event details) → get_calendar_events' shape: races and events only."""
+    events, seen = [], set()
+    for key in sorted(months):
+        items = _as_dict(months[key]).get("calendarItems")
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict) or item.get("itemType") != "event":
+                continue
+            day = item.get("date")
+            if not isinstance(day, str) or not start <= day <= end:
+                continue
+            seen_key = (item.get("shareableEventUuid"), item.get("title"), day)
+            if seen_key in seen:  # an event can show up in two months' feeds
+                continue
+            seen.add(seen_key)
+            detail = _as_dict(details.get(_event_detail_path(item)[0]))
+            time = _as_dict(item.get("eventTimeLocal"))
+            events.append({
+                "title": item.get("title"), "date": day, "is_race": bool(item.get("isRace")),
+                "primary_event": bool(item.get("primaryEvent")), "subscribed": bool(item.get("subscribed")),
+                "distance_meters": _target_distance_meters(item), "goal_time_seconds": _goal_time_seconds(detail),
+                "start_time_local": time.get("startTimeHhMm"), "time_zone": time.get("timeZoneId"),
+                "location": _clean_str(item.get("location")), "url": item.get("url"), "event_uuid": item.get("shareableEventUuid"),
+            })
+    events.sort(key=lambda e: (e["date"], e["title"] or ""))
+    return {"count": len(events), "date_range": {"start": start, "end": end}, "events": events}
+
+
+def convert_hrv(nights: dict, start: str, end: str) -> dict:
+    """{date: get_hrv_data reply or None} → get_hrv_trend's shape (nights without a value are left out)."""
+    trend = []
+    for date in sorted(nights):
+        summary = _as_dict(_as_dict(nights[date]).get("hrvSummary"))
+        entry = {"date": date}
+        for field, key in (("lastNightAvg", "last_night_avg_hrv_ms"), ("weeklyAvg", "weekly_avg_hrv_ms"),
+                           ("lastNight5MinHigh", "last_night_5min_high_hrv_ms")):
+            if summary.get(field) is not None:
+                entry[key] = round(summary[field], 1)
+        if summary.get("status"):
+            entry["status"] = summary["status"]
+        if summary.get("feedbackPhrase"):
+            entry["feedback"] = summary["feedbackPhrase"]
+        if len(entry) > 1:
+            trend.append(entry)
+    values = [e["last_night_avg_hrv_ms"] for e in trend if "last_night_avg_hrv_ms" in e]
+    return {"start_date": start, "end_date": end, "days_with_data": len(trend),
+            "period_avg_hrv_ms": round(sum(values) / len(values), 1) if values else None, "trend": trend}
+
+
+def _newest(data_dir: Path, tool: str):
+    """(fetched_at, args) of the newest snapshot of `tool`, or None."""
+    best = None
+    for manifest in (data_dir / "raw").glob("*/manifest.json"):
+        for e in json.loads(manifest.read_text())["files"]:
+            if e["tool"] == tool and (best is None or e["fetched_at"] > best[0]):
+                best = (e["fetched_at"], e["args"])
+    return best
+
+
+def _due(data_dir: Path, tool: str, now: dt.datetime, every: dt.timedelta) -> bool:
+    newest = _newest(data_dir, tool)
+    return newest is None or now - dt.datetime.fromisoformat(newest[0]) >= every
+
+
+def fetch_calendar(client, start: dt.date, end: dt.date):
+    months, details = {}, {}
+    for year, month in _month_range(start, end):
+        # despite its name this returns the whole month's calendar feed, races included (read-only)
+        feed = client.get_scheduled_workouts(year, month)
+        months[f"{year}-{month:02d}"] = feed if isinstance(feed, dict) else {}
+        for item in _as_dict(feed).get("calendarItems") or []:
+            if isinstance(item, dict) and item.get("itemType") == "event":
+                key, path = _event_detail_path(item)
+                if path and key not in details:
+                    try:
+                        details[key] = _as_dict(client.connectapi(path))
+                    except Exception:  # a missing goal must not lose the race list
+                        details[key] = {}
+    return months, details
+
+
+def sync_races(client, data_dir: Path, folder: Path, now: dt.datetime, fetched: str, tag: str, log=print, force=False) -> dict:
+    """Races on the Garmin calendar from today for a year, once a day (the home page's race card)."""
+    if not force and not _due(data_dir, "get_calendar_events", now, RACES_EVERY):
+        return {"status": "not_due"}
+    start, end = now.date(), now.date() + dt.timedelta(days=RACE_DAYS)
+    months, details = fetch_calendar(client, start, end)
+    doc = convert_calendar_events(months, details, start.isoformat(), end.isoformat())
+    _save_pair(folder, f"get_calendar_events.{start}_{end}.{tag}", {"months": months, "event_details": details}, doc,
+               "get_calendar_events", {"start_date": start.isoformat(), "end_date": end.isoformat()}, fetched)
+    races = [e for e in doc["events"] if e["is_race"]]
+    log(f"  賽事 {len(races)} 場")
+    return {"status": "saved", "races": len(races)}
+
+
+def known_hrv_nights(data_dir: Path) -> set:
+    nights = set()
+    for manifest in (data_dir / "raw").glob("*/manifest.json"):
+        for e in json.loads(manifest.read_text())["files"]:
+            if e["tool"] == "get_hrv_trend":
+                doc = json.loads((manifest.parent / e["file"]).read_text())
+                nights.update(d["date"] for d in doc.get("trend", []) if d.get("last_night_avg_hrv_ms") is not None)
+    return nights
+
+
+def _save_hrv(client, folder: Path, dates: list, fetched: str, tag: str) -> int:
+    nights = {}
+    for date in dates:
+        try:
+            nights[date] = client.get_hrv_data(date)
+        except Exception:  # no watch that night, or no HRV yet this morning
+            nights[date] = None
+    doc = convert_hrv(nights, dates[0], dates[-1])
+    _save_pair(folder, f"get_hrv_trend.{dates[0]}_{dates[-1]}.{tag}", nights, doc, "get_hrv_trend",
+               {"start_date": dates[0], "end_date": dates[-1]}, fetched)
+    return doc["days_with_data"]
+
+
+def sync_hrv(client, data_dir: Path, folder: Path, now: dt.datetime, fetched: str, tag: str, log=print) -> dict:
+    """Last night's HRV (and any night since the last capture, up to 30) every 6 hours. The night before
+    the last capture is asked again, since Garmin can fill it in late; nights with a value are not."""
+    if not _due(data_dir, "get_hrv_trend", now, HRV_EVERY):
+        return {"status": "not_due"}
+    today = now.date()
+    first = today - dt.timedelta(days=HRV_NIGHTS - 1)
+    newest = _newest(data_dir, "get_hrv_trend")
+    if newest and newest[1].get("end_date"):
+        first = max(first, dt.date.fromisoformat(newest[1]["end_date"]) - dt.timedelta(days=1))
+    have = known_hrv_nights(data_dir)
+    dates = [d.isoformat() for d in _days_between(first, today) if d.isoformat() not in have]
+    if not dates:
+        return {"status": "up_to_date"}
+    found = _save_hrv(client, folder, dates, fetched, tag)
+    log(f"  HRV {found}/{len(dates)} 晚")
+    return {"status": "saved", "nights": found, "asked": len(dates)}
+
+
+def _days_between(first: dt.date, last: dt.date):
+    day = first
+    while day <= last:
+        yield day
+        day += dt.timedelta(days=1)
+
+
+# ── History backfill (a button on the sync page) ──────────────────────
+HISTORY_YEARS = 5
+HISTORY_HRV_NIGHTS = 90
+
+
+def _complete_list_years(data_dir: Path) -> set:
+    """Years a saved all-types activity list already covers from 1/1 to 12/31."""
+    years = set()
+    for manifest in (data_dir / "raw").glob("*/manifest.json"):
+        for e in json.loads(manifest.read_text())["files"]:
+            a = e["args"]
+            if e["tool"] != "get_activities_by_date" or a.get("activity_type") or a.get("page") or not a.get("start_date"):
+                continue
+            doc = json.loads((manifest.parent / e["file"]).read_text())
+            if doc.get("has_more"):
+                continue
+            first, last = int(a["start_date"][:4]), int(a["end_date"][:4])
+            years.update(y for y in range(first, last + 1) if a["start_date"] <= f"{y}-01-01" and a["end_date"] >= f"{y}-12-31")
+    return years
+
+
+def backfill(session: GarminSession, data_dir: Path, years: int = HISTORY_YEARS, hrv_nights: int = HISTORY_HRV_NIGHTS, log=print) -> dict:
+    """Activity lists for this year and the `years` before (one per calendar year, skipping years already
+    fully saved), and HRV for the last `hrv_nights` nights not saved yet: the trends page's history.
+    For a new account (or a fresh online copy), so long-term trends do not wait months to fill up."""
+    client = session.resume()
+    if client is None:
+        raise SyncError("還沒有登入 Garmin")
+    t = now_local()
+    fetched, tag, today = stamp(t), t.strftime("%H%M"), t.date()
+    folder = data_dir / "raw" / f"{today}-history"
+    folder.mkdir(parents=True, exist_ok=True)
+    done = _complete_list_years(data_dir)
+    lists = []
+    for year in range(today.year, today.year - years - 1, -1):
+        if year in done and year != today.year:
+            lists.append({"year": year, "status": "already_saved"})
+            continue
+        start, end = f"{year}-01-01", min(f"{year}-12-31", today.isoformat())
+        raw = client.get_activities_by_date(start, end)
+        _save_pair(folder, f"get_activities_by_date.{start}_{end}.{tag}", raw, convert_activities(raw, start, end),
+                   "get_activities_by_date", {"start_date": start, "end_date": end}, fetched)
+        lists.append({"year": year, "activities": len(raw)})
+        log(f"  {year}：{len(raw)} 筆活動")
+    have = known_hrv_nights(data_dir)
+    missing = [d.isoformat() for d in _days_between(today - dt.timedelta(days=hrv_nights - 1), today) if d.isoformat() not in have]
+    nights = 0
+    for i in range(0, len(missing), HRV_NIGHTS):  # 30 nights per snapshot, like the MCP tool's limit
+        nights += _save_hrv(client, folder, missing[i:i + HRV_NIGHTS], fetched, f"{tag}.{i // HRV_NIGHTS}")
+    if missing:
+        log(f"  HRV {nights}/{len(missing)} 晚")
+    return {"fetched_at": fetched, "folder": folder.name, "years": lists,
+            "activities": sum(x.get("activities", 0) for x in lists), "hrv_nights": nights, "hrv_asked": len(missing)}
 
 
 def reconvert(folder: Path, units) -> list:
