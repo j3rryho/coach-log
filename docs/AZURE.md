@@ -5,14 +5,14 @@
 
 網址：<https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>
 
-> 狀態（10/15 14:16）：**第一階段完成**。容器 v12 在跑（修正網頁按鈕產生的練後解說讓活動頁當掉）；GitHub 登入、LINE、Claude 金鑰都設好；**從 Azure 登入 Garmin 成功**（三種登入方式前兩種被 Garmin 回 429，第三種成功）；第一次同步抓到 20 筆活動、9 筆新跑步、10/15–10/21 的 Coach 課表；自動同步已開。
+> 狀態（10/15 14:40）：**第一階段完成**。容器 v13 在跑（v12 修正練後解說讓活動頁當掉；v13 加唯讀分享連結，有效到 10/22）；GitHub 登入、LINE、Claude 金鑰都設好；**從 Azure 登入 Garmin 成功**（三種登入方式前兩種被 Garmin 回 429，第三種成功）；第一次同步抓到 20 筆活動、9 筆新跑步、10/15–10/21 的 Coach 課表；自動同步已開。
 
 ## 已建立的資源（資源群組 `GAE26528RG`，東南亞／新加坡）
 
 | 資源 | 名稱 | 說明 |
 |---|---|---|
 | 儲存體帳戶＋檔案共用 | `coachlog26528` / `coachlog-data`（5 GB） | 掛在容器的 `/app/data/real`：快照、Garmin 登入憑證、server_state、`env.local`；容器重開不會遺失。只有容器裡的 `coach` 使用者（uid 1000）讀得到 |
-| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v12`（含合成的示範資料），在本機用 OrbStack 建置後推上去 |
+| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v13`（含合成的示範資料），在本機用 OrbStack 建置後推上去 |
 | Container Apps 環境 | `coachlog-env` | 不接 Log Analytics（省錢）；即時記錄用 `az containerapp logs show` 看 |
 | Container App | `coachlog` | 1 個常駐副本（0.25 vCPU／0.5 GB），常駐才有每 15 分鐘的自動同步 |
 
@@ -34,7 +34,8 @@
 - GitHub 登入比對的是 **GitHub 帳號名稱（login）**，從 Azure 附上的 `X-MS-CLIENT-PRINCIPAL` 讀；不用 `X-MS-CLIENT-PRINCIPAL-NAME`——GitHub 登入時它是空的或顯示名稱，顯示名稱誰都能改成 `j3rryho`。
 - Azure 會清掉外部送來的 `X-MS-CLIENT-PRINCIPAL*` 標頭（10/15 實測：送到免登入路徑的偽造標頭沒有傳進程式）；萬一哪天沒清，記錄會出現「! 警告：免登入路徑 … 收到登入標頭」。
 - 路徑裡有 `.` 或 `..` 的請求一律拒絕（Azure 對免登入路徑不檢查登入，不能讓人從 `/webhook/line/../..` 繞到資料檔）。
-- 免登入的只有 `/api/health`（健康檢查）和 `/webhook/line`（LINE 伺服器，有簽章檢查）。
+- 免登入的只有 `/api/health`（健康檢查）、`/webhook/line`（LINE 伺服器，有簽章檢查）和 `/s/*`（唯讀分享連結）。
+- 分享連結 `/s/<隨機碼>/`（10/15 加，容器 v13）：Azure 的 `excludedPaths` 加了 `/s/*`，由 `server.py` 比對 `.secrets/share.json` 的隨機碼和期限；只送網站本身的檔案和 `site.json`，原始快照、`.secrets`、所有 API（只有一個唯讀狀態）都拿不到；POST 仍要登入。同步頁可以看期限、複製、換新連結或停用；停用就是刪掉 `share.json`，立刻生效。
 - **開 GitHub 登入之前，名單是一串隨機值**：外人就算自己加上標頭也進不來（已實測 401）。
 - 映像檔不含任何個人資料或金鑰（`.dockerignore` 排除 `data/`、`.env.local`、簡報、文件）。
 

@@ -1,12 +1,12 @@
 // Calls to server.py. When the site is served statically (serve.mjs), status() is null and
-// none of the server-only controls are shown.
+// none of the server-only controls are shown; a share link (/s/<token>/) answers {mode: 'share'}: real data, read-only.
 
 export async function status() {
   try {
     const response = await fetch('api/status', { cache: 'no-cache' });
     if (!response.ok) return null;
     const data = await response.json();
-    return data.mode === 'server' ? data : null;
+    return data.mode === 'server' || data.mode === 'share' ? data : null;
   } catch {
     return null;
   }

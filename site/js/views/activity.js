@@ -356,7 +356,7 @@ function noInsight(ctx, a, detail) {
         ? [h('p', { class: 'note' }, '按下面的按鈕，Claude 會根據上面程式算好的數字寫一份練後解說；每個數字和引用都會再核對一次，不一致就不發布。'),
             aiButtons(ctx, { endpoint: 'api/ai/review', body: { activity_id: a.id }, promptQuery: `activity_id=${a.id}` })]
         : h('p', { class: 'note' }, detail.execution
-            ? '在本機版或線上版（有 server.py 的網站）可以按按鈕請 Claude 寫一份；示範網站沒有這個功能。'
+            ? '在本機版或登入後的線上版可以按按鈕請 Claude 寫一份；示範網站和分享連結沒有這個功能。'
             : '這次不是從手錶課表啟動，沒有執行分數可以解說。')
     )
   );

@@ -6,6 +6,7 @@
 
 | 項目 | 檔案 | 理由／影響 | 驗證 |
 |---|---|---|---|
+| 唯讀分享連結 `/s/<隨機碼>/`：掃 QR 不用登入就看真實資料，有期限、可停用 | `server.py`（`share_route`、`load_share`、`new_share`、`/api/share/*`）、`site/js/api.js`、`app.js`、`views/sync.js`；Azure `excludedPaths` 加 `/s/*`（容器 v13） | 老師和同學沒有允許名單內的 GitHub 帳號，掃網址只會看到「沒有權限」；分享版只送網站檔案與 site.json，不能按同步／LINE／AI；HEAD 拒絕時不再帶內容 | `ShareLink` 測試（138 項全過）；本機瀏覽器：分享版顯示真實資料、沒有同步頁和 AI 按鈕、停用後 410 |
 | 自動同步（每 15 分鐘，預設關閉） | `server.py`（`auto_sync_loop`）、`sync.py`（`auto_sync_due`） | 跑完不用開網頁就收到 LINE；失敗後也要等滿 15 分鐘才重試，不連續打 Garmin | `KeysAndAutoSync` 測試；使用者實際開啟 |
 | AI 自動解說（預設關閉） | `server.py`（`auto_ai`）、`ai.py`（`todo`） | 同步後補寫缺的課前／練後解說；LINE 先送、AI 後寫；已有的不重寫 | 真實資料：Coach 改了 10/15 課表後自動替新版本寫了一份 |
 | 課前 AI 解說按鈕 | `ai.py`（`evidence_items_pre`、`generate_pre`）、`site/js/views/plan.js` | 一般使用者沒有 Claude Code；依據綁定 Coach 快照路徑，build.py 重新核對 | `AIPreRun` 測試 |

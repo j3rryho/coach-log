@@ -20,7 +20,10 @@ Serves site/ like serve.mjs, and adds a small JSON API used by the 「同步」 
     POST /api/ai/preview      {snapshot_id} → Claude API pre-run briefing for a Coach workout, same checks
     GET  /api/ai/prompt?activity_id=…  the same prompt as text, for your own AI subscription
     POST /api/sync/history    {} → 202; in the background: years of activity lists + 90 nights of HRV
+    POST /api/share/create    {days} → a new read-only share link (the old one stops working)
+    POST /api/share/revoke    the share link stops working
     POST /webhook/line        LINE events (signature-checked): remembers who added the bot
+    GET  /s/<token>/…         read-only share link: the site and its site.json, no sign-in, until it expires
 
 Listens on 127.0.0.1 by default. POSTs from the page must carry the X-Coach-Log header, so another
 site open in the same browser cannot trigger them. Real data only (data/real); the demo stays static.
@@ -29,15 +32,21 @@ In a container (Azure Container Apps) it listens on 0.0.0.0, but only behind Azu
 COACH_LOG_AUTH=azure and COACH_LOG_ALLOWED_USERS (comma-separated sign-in names: GitHub usernames or
 emails) must both be set or it refuses to start, and every request must carry the X-MS-CLIENT-PRINCIPAL-NAME
 header Azure adds after sign-in, naming someone on that list (any GitHub account can sign in, so the list is
-what keeps everyone else out). /api/health and the LINE webhook are the only open paths.
+what keeps everyone else out). /api/health and the LINE webhook are the only open paths, plus /s/<token>/ while
+a share link is active (Azure skips sign-in for /s/*; the token and its expiry are checked here, and only the
+site's own files and site.json are served there: no raw snapshots, no API but a read-only status).
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
+import datetime as dt
+import hmac
 import json
 import os
+import re
+import secrets
 import sys
 import threading
 import traceback
@@ -45,6 +54,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -62,6 +72,10 @@ ENV_FILE = Path(os.environ.get("COACH_LOG_ENV_FILE") or ROOT / ".env.local")
 AUTO_MINUTES = 15
 OPEN_PATHS = {"/api/health", "/webhook/line"}  # reachable without signing in (probes, LINE's servers)
 PUBLIC = False  # set in main(): listening beyond this computer, so the sign-in header is required
+SHARE = DATA / ".secrets" / "share.json"  # {"token", "until"}: the read-only link /s/<token>/
+TZ = ZoneInfo("Asia/Taipei")
+# what a share link may fetch: the page, its styles and modules, and the built site.json (real or demo)
+SHARE_FILES = re.compile(r"/(index\.html|styles\.css|js/[a-z0-9-]+\.js|js/views/[a-z0-9-]+\.js|data/(real|demo)/site\.json)?")
 
 
 def allowed_names(allowed: str) -> set:
@@ -80,6 +94,59 @@ def access_ok(path: str, headers, public: bool, allowed: str = "") -> bool:
         return True
     user = signed_in(headers)[1]
     return bool(user) and user in allowed_names(allowed)
+
+
+def load_share(path: Path = None) -> dict:
+    """The active share link's {token, until}, or {} when there is none (or the file is unreadable)."""
+    try:
+        cfg = json.loads((path or SHARE).read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(cfg, dict) or len(str(cfg.get("token") or "")) < 16 or not cfg.get("until"):
+        return {}
+    return cfg
+
+
+def share_route(path: str, cfg: dict, now: dt.datetime):
+    """None when `path` is not under /s/; otherwise what to answer:
+    ('file', '/js/app.js')  serve that file of site/        ('status', {...})  the read-only status
+    ('redirect', '/s/<t>/')  add the trailing slash           ('gone', why)      wrong token, expired, revoked
+    ('missing', '')          a path the share link does not offer (raw snapshots, the API, anything else)"""
+    if path != "/s" and not path.startswith("/s/"):
+        return None
+    parts = path.split("/")  # "", "s", token, rest…
+    token = parts[2] if len(parts) > 2 else ""
+    if not cfg or not hmac.compare_digest(token.encode(), str(cfg["token"]).encode()):
+        return ("gone", "這個分享連結無效或已經停用")
+    try:
+        until = dt.datetime.fromisoformat(cfg["until"])
+    except (TypeError, ValueError):
+        return ("gone", "這個分享連結無效或已經停用")
+    if now >= until:
+        return ("gone", f"這個分享連結在 {until.astimezone(TZ):%m/%d %H:%M} 到期了")
+    if len(parts) == 3:
+        return ("redirect", f"/s/{token}/")
+    rest = "/" + "/".join(parts[3:])
+    if rest == "/api/status":
+        return ("status", {"mode": "share", "until": until.isoformat(timespec="minutes")})
+    if any(part in (".", "..") for part in unquote(rest).split("/")) or not SHARE_FILES.fullmatch(rest):
+        return ("missing", "")
+    return ("file", rest)
+
+
+def new_share(days: int, now: dt.datetime) -> dict:
+    """A fresh token, valid through the end of the day `days` days from now (Taipei)."""
+    end = (now.astimezone(TZ) + dt.timedelta(days=days)).replace(hour=23, minute=59, second=0, microsecond=0)
+    return {"token": secrets.token_urlsafe(18), "until": end.isoformat(timespec="minutes")}
+
+
+def share_info() -> dict:
+    """For the owner's 同步 page: whether a link is active, until when, and its path."""
+    cfg = load_share()
+    route = share_route(f"/s/{cfg.get('token', '')}/api/status", cfg, dt.datetime.now(TZ)) if cfg else None
+    if not route or route[0] != "status":
+        return {"active": False, "expired_until": cfg.get("until") if cfg else None}
+    return {"active": True, "until": route[1]["until"], "path": f"/s/{cfg['token']}/"}
 
 
 def principal(headers) -> dict:
@@ -306,6 +373,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache")
+        self.send_header("Referrer-Policy", "same-origin")  # a share link's token never leaves in a Referer
         if self.command == "POST":
             self.send_header("Connection", "close")
         super().end_headers()
@@ -353,8 +421,46 @@ class Handler(SimpleHTTPRequestHandler):
             self.reply(HTTPStatus.UNAUTHORIZED, {"error": denied_message(who, provider), "signed_in_as": who})
         return True
 
+    def shared(self) -> bool:
+        """Answer a /s/<token>/ request (True), or leave it to the signed-in routes (False)."""
+        route = share_route(urlparse(self.path).path, load_share(), dt.datetime.now(TZ))
+        if route is None:
+            return False
+        kind, value = route
+        if kind == "file":
+            self.path = value  # the query string is dropped; site/ files do not use it
+            super().do_GET()
+        elif kind == "status":
+            self.reply(200, value)
+        elif kind == "redirect":
+            self.send_response(HTTPStatus.MOVED_PERMANENTLY)
+            self.send_header("Location", value)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        else:
+            from html import escape
+            why = value or "分享連結沒有提供這個檔案"
+            body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Coach Log</title>"
+                    "<body style='font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.6'>"
+                    f"<h1 style='font-size:1.3rem'>Coach Log</h1><p>{escape(why)}。</p></body>").encode()
+            self.send_response(HTTPStatus.GONE if kind == "gone" else HTTPStatus.NOT_FOUND)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        return True
+
+    def do_HEAD(self):
+        # same rule as GET, but a refusal has no body: HEAD answers carry headers only, and a stray body on a
+        # kept-alive connection would be read as the next response
+        if access_ok(urlparse(self.path).path, self.headers, PUBLIC, os.environ.get("COACH_LOG_ALLOWED_USERS", "")):
+            return super().do_HEAD()
+        self.send_response(HTTPStatus.UNAUTHORIZED)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
-        if self.denied():
+        if self.shared() or self.denied():
             return
         url = urlparse(self.path)
         if url.path == "/api/health":
@@ -444,6 +550,20 @@ class Handler(SimpleHTTPRequestHandler):
                 how = notify_line.broadcast([notify_line.run_message(activity, execution, url)])
                 remember_line([{"activity_id": activity["id"], "sent": how}], "廣播")
                 return self.reply(200, {"sent": how})
+            if path == "/api/share/create":
+                days = self.json_body().get("days", 7)
+                if not isinstance(days, int) or not 0 <= days <= 30:
+                    return self.reply(400, {"error": "天數要是 0 到 30 的整數"})
+                SHARE.parent.mkdir(parents=True, exist_ok=True)
+                SHARE.write_text(json.dumps(new_share(days, dt.datetime.now(TZ))))
+                try:
+                    SHARE.chmod(0o600)  # like the other .secrets files; Azure Files sets its own mode
+                except OSError:
+                    pass
+                return self.reply(200, share_info())
+            if path == "/api/share/revoke":
+                SHARE.unlink(missing_ok=True)
+                return self.reply(200, share_info())
             if path == "/api/ai/review":
                 return self.ai_review(self.json_body().get("activity_id"))
             if path == "/api/ai/preview":
@@ -472,6 +592,7 @@ class Handler(SimpleHTTPRequestHandler):
             "auto_sync": {**(load_state().get("auto_sync") or {}), "minutes": AUTO_MINUTES},
             "auto_ai": load_state().get("auto_ai") or {},
             "backfill": load_state().get("backfill"),
+            "share": share_info(),
         }
 
     def sync(self):

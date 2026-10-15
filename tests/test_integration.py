@@ -1439,5 +1439,87 @@ class Outputs(unittest.TestCase):
                 add_snapshot.add(f, "t", {}, "2026-10-06T10:00+08:00", "transcribed", "s")
 
 
+
+class ShareLink(unittest.TestCase):
+    """/s/<token>/: read-only real data without signing in, only while the link is active."""
+
+    @classmethod
+    def setUpClass(cls):
+        import server
+        cls.server = server
+        cls.token = "T" * 24
+        cls.cfg = {"token": cls.token, "until": "2026-10-22T23:59+08:00"}
+        cls.now = dt.datetime(2026, 10, 15, 14, 40, tzinfo=server.TZ)
+
+    def route(self, rest, cfg=None, now=None):
+        return self.server.share_route(f"/s/{self.token}{rest}", self.cfg if cfg is None else cfg, now or self.now)
+
+    def test_only_the_site_files_and_a_read_only_status(self):
+        for rest in ("/", "/index.html", "/styles.css", "/js/app.js", "/js/views/home.js", "/data/real/site.json", "/data/demo/site.json"):
+            self.assertEqual(self.route(rest), ("file", rest), rest)
+        self.assertEqual(self.route("/api/status"), ("status", {"mode": "share", "until": "2026-10-22T23:59+08:00"}))
+        self.assertEqual(self.route(""), ("redirect", f"/s/{self.token}/"))
+        for rest in ("/data/real/raw/garmin.json", "/data/real/.secrets/share.json", "/api/sync", "/api/ai/prompt",
+                     "/js/../server.py", "/js/%2e%2e/server.py", "/.DS_Store", "/data/real/insights/x.json"):
+            self.assertEqual(self.route(rest), ("missing", ""), rest)
+        self.assertIsNone(self.server.share_route("/sync", self.cfg, self.now))
+        self.assertIsNone(self.server.share_route("/", self.cfg, self.now))
+
+    def test_wrong_expired_or_revoked_links_are_gone(self):
+        self.assertEqual(self.server.share_route("/s/" + "U" * 24 + "/", self.cfg, self.now)[0], "gone")
+        self.assertEqual(self.server.share_route("/s/", self.cfg, self.now)[0], "gone")
+        self.assertIn("到期", self.route("/", now=dt.datetime(2026, 10, 23, tzinfo=self.server.TZ))[1])
+        self.assertEqual(self.route("/", cfg={})[0], "gone")
+        with tempfile.TemporaryDirectory() as tmp:  # a short or missing token never activates a link
+            f = Path(tmp) / "share.json"
+            f.write_text(json.dumps({"token": "short", "until": "2026-10-22T23:59+08:00"}))
+            self.assertEqual(self.server.load_share(f), {})
+            self.assertEqual(self.server.load_share(Path(tmp) / "none.json"), {})
+
+    def test_new_link_lasts_to_the_end_of_the_day(self):
+        cfg = self.server.new_share(7, self.now)
+        self.assertEqual(cfg["until"], "2026-10-22T23:59+08:00")
+        self.assertGreaterEqual(len(cfg["token"]), 24)
+        self.assertNotEqual(cfg["token"], self.server.new_share(7, self.now)["token"])
+
+    def test_public_server_serves_the_link_and_nothing_else_without_sign_in(self):
+        import http.client
+        s = self.server
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(s, "PUBLIC", True), \
+                mock.patch.object(s, "SHARE", Path(tmp) / "share.json"), \
+                mock.patch.dict(os.environ, {"COACH_LOG_ALLOWED_USERS": "j3rryho"}):
+            s.SHARE.write_text(json.dumps(s.new_share(7, dt.datetime.now(s.TZ))))
+            token = json.loads(s.SHARE.read_text())["token"]
+            httpd = s.Server(("127.0.0.1", 0), s.Handler)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            try:
+                def get(path, method="GET"):
+                    conn = http.client.HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+                    conn.request(method, path, body=b"{}" if method == "POST" else None, headers={"X-Coach-Log": "1"})
+                    r = conn.getresponse()
+                    body = r.read()
+                    conn.close()
+                    return r.status, body, r
+                status, body, _ = get(f"/s/{token}/")
+                self.assertEqual(status, 200)
+                self.assertIn(b"js/app.js", body)
+                self.assertEqual(get(f"/s/{token}/js/views/home.js")[0], 200)
+                status, body, _ = get(f"/s/{token}/api/status")
+                self.assertEqual(json.loads(body)["mode"], "share")
+                self.assertNotIn(b"garmin", body)
+                self.assertEqual(get(f"/s/{token}")[2].getheader("Location"), f"/s/{token}/")
+                self.assertEqual(get(f"/s/{token}/data/real/raw/x.json")[0], 404)
+                self.assertEqual(get(f"/s/{token}/api/sync", "POST")[0], 401)  # POSTs still need sign-in
+                self.assertEqual(get(f"/s/{token}/", "HEAD")[0], 401)
+                self.assertEqual(get("/s/" + "x" * 24 + "/")[0], 410)
+                self.assertEqual(get("/api/status")[0], 401)  # outside the link: sign-in as before
+                self.assertEqual(get("/js/app.js", "HEAD")[0], 401)
+                s.SHARE.unlink()  # revoked: the same link stops working at once
+                self.assertEqual(get(f"/s/{token}/")[0], 410)
+            finally:
+                httpd.shutdown()
+                httpd.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

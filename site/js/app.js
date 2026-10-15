@@ -136,9 +136,10 @@ function renderDataset(site) {
   window.addEventListener('hashchange', () => (badge.href = datasetHref(demo ? 'real' : 'demo')));
 }
 
-function renderFooter(site) {
+function renderFooter(site, share) {
   const footer = document.getElementById('footer');
   clear(footer).append(
+    ...(share ? [h('p', {}, `唯讀分享連結，有效到 ${stamp(share.until)}：看得到資料，但不能同步、傳 LINE 或產生 AI 解說。`)] : []),
     h('p', {}, site.dataset.label, site.dataset.latest_capture ? `；最近擷取 ${stamp(site.dataset.latest_capture)}` : ''),
     h(
       'p',
@@ -182,11 +183,11 @@ serverStatus().then((server) => {
   return loadSite(kind)
     .then((site) => {
       const ctx = indexSite(site);
-      // server.py adds login, sync, LINE and AI controls (real data only); a static server shows the read-only site
-      ctx.server = kind === 'real' ? server : null;
+      // server.py adds login, sync, LINE and AI controls (real data only); a static server or a share link shows the read-only site
+      ctx.server = kind === 'real' && server?.mode === 'server' ? server : null;
       document.getElementById('nav-sync').hidden = !ctx.server;
       renderDataset(site);
-      renderFooter(site);
+      renderFooter(site, server?.mode === 'share' ? server : null);
       // a view that throws on navigation shows the error card instead of leaving the old page frozen
       window.addEventListener('hashchange', () => {
         try {

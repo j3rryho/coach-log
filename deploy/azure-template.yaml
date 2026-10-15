@@ -6,7 +6,7 @@ properties:
   template:
     containers:
       - name: coachlog
-        image: coachlog26528.azurecr.io/coachlog:v12
+        image: coachlog26528.azurecr.io/coachlog:v13
         resources:
           cpu: 0.25
           memory: 0.5Gi

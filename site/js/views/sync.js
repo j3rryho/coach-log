@@ -22,6 +22,7 @@ export function renderSync(ctx) {
       garminBlock(server),
       syncBlock(server),
       lineBlock(server),
+      shareBlock(server),
       aiBlock(server),
       section(
         '隱私',
@@ -286,6 +287,42 @@ function lineBlock(server) {
         line.public_url ? '' : ' 沒有設定 COACH_LOG_PUBLIC_URL，所以訊息裡沒有「看詳細」按鈕。'),
       watchChecklist()
     )
+  );
+}
+
+/** Read-only share link (/s/<token>/): anyone with it sees the real data without signing in, until it expires. */
+function shareBlock(server) {
+  const out = message();
+  const body = h('div');
+  const draw = (share) => {
+    const url = share.active ? new URL(share.path, location.origin).href : null;
+    // wrapped in h() so the false of a missing button is skipped (native append would print it)
+    clear(body).append(h('div', {},
+      share.active
+        ? h('p', { style: 'margin-top:0' }, h('span', { class: 'pill ok' }, '分享中'), ` 有效到 ${stamp(share.until)}：`,
+            h('a', { href: url, class: 'mono', style: 'word-break:break-all' }, url))
+        : h('p', { style: 'margin-top:0' }, h('span', { class: 'pill' }, '沒有分享連結'),
+            share.expired_until ? ` 上一個連結在 ${stamp(share.expired_until)} 到期了。` : ''),
+      share.active && h('button', { class: 'chip', type: 'button', onclick: async () => {
+        try { await navigator.clipboard.writeText(url); out.textContent = '已複製。'; } catch { out.textContent = '複製不了，請直接選取上面的網址。'; }
+      } }, '複製連結'),
+      h('button', { class: 'chip', type: 'button', onclick: async () => {
+        if (share.active && !confirm('換新連結後，舊連結（和簡報上的 QR）立刻失效。確定嗎？')) return;
+        try { draw(await post('api/share/create', { days: 7 })); out.textContent = '新的連結有效 7 天。'; } catch (err) { out.textContent = err.message; }
+      } }, share.active ? '換一個新連結（7 天）' : '建立分享連結（7 天）'),
+      share.active && h('button', { class: 'chip', type: 'button', onclick: async () => {
+        if (!confirm('停用後，拿到連結的人就看不到了。確定嗎？')) return;
+        try { draw(await post('api/share/revoke')); out.textContent = '已停用。'; } catch (err) { out.textContent = err.message; }
+      } }, '停用分享連結')
+    ));
+  };
+  draw(server.share ?? { active: false });
+  return section(
+    '分享連結（唯讀）',
+    h('div', { class: 'card' },
+      body,
+      out,
+      h('p', { class: 'note' }, '拿到連結的人不用登入，就能看日誌、趨勢、身體組成、名詞和來源頁的真實資料；看不到同步頁，不能同步、傳 LINE 或產生 AI 解說，也拿不到 Garmin 原始檔和任何登入憑證。'))
   );
 }
 

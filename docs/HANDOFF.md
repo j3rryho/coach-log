@@ -36,7 +36,7 @@
 | **10/15：易讀性** | 完成 | 首頁「今天的課」一句白話課表＋計畫時間軸；活動頁只留一個「AI 解說」區塊、順序改成分數 → AI → 細節；趨勢、身體組成頁頂部「重點」卡（`trend_highlights`、`body_highlights`）；週課表改成週一到週日（過去的日子用 FIT 內嵌課表）；深色模式熱度圖月份、整頁焦點框 |
 | **10/15：Day 2 簡報** | 完成 | 精簡版 `coachlog-deck05-day2-short.pptx`（10 頁，逐字稿用這份）、完整版 `coachlog-deck04-day2.pptx`（23 頁）；在 `presentation/decks/2026-10-15-day2/`、gitignored，由 `presentation/decks/tools/make_deck04.py`／`make_deck05.py` 從 deck03 產生 |
 | **10/15：Azure 版簡報** | 完成 | `presentation/decks/2026-10-15-azure/`：完整版 `coachlog-deck06-azure.pptx`（24 頁）、精簡版 `-short`（11 頁），技術棧／部署／流程／Code Review／架構／範圍／下一步改成 Azure 版，加一頁「踩過的坑」；`tools/make_deck06.py` 產生。所有簡報的索引：`presentation/decks/README.md` |
-| **10/15 下午：Azure 線上版** | 完成 | <https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>（容器 v12，`docs/AZURE.md`）。GitHub 登入＋允許名單；從 Azure 登入 Garmin 可行；本機歷史已上傳；同步：活動與課表每 15 分鐘、賽事每天、HRV 每 6 小時、心率區間每天；只通知 24 小時內的跑步；同步頁「抓完整歷史」（5 年活動＋90 晚 HRV）。**本機的自動同步已關**，以線上版為主 |
+| **10/15 下午：Azure 線上版** | 完成 | <https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>（容器 v13，`docs/AZURE.md`；唯讀分享連結到 10/22，同步頁可停用）。GitHub 登入＋允許名單；從 Azure 登入 Garmin 可行；本機歷史已上傳；同步：活動與課表每 15 分鐘、賽事每天、HRV 每 6 小時、心率區間每天；只通知 24 小時內的跑步；同步頁「抓完整歷史」（5 年活動＋90 晚 HRV）。**本機的自動同步已關**，以線上版為主 |
 | **10/15 下午：名詞頁、主題** | 完成 | `#/glossary`：課表類型、心率區間（手錶設定＋實驗室 VT1／VT2，`data/real/profile.json`）、跑步動態（Forerunner 955 手冊色條，標出「你」）、訓練效果、跑步經濟性（替代指標：每次心跳跑幾公尺）；活動頁「跑步動態」卡；右上主題切換（自動／淺色／深色） |
 | **10/15 下午：簡報整理** | 完成 | 所有簡報在 `presentation/decks/<場次>/`，索引 `presentation/decks/README.md`；最新 deck06（完整 24 頁、精簡 11 頁）＋逐字稿 `presentation/script-azure-7min.md`（排到 5:25） |
 | **10/14：執行分數 v2**（`rules.json`） | 完成 | 沒跑到的時間算 0、不完美最高 99；同時顯示 Garmin 的分數。10/8 Tempo 38%（Garmin 19%） |
