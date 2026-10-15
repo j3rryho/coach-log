@@ -22,7 +22,19 @@ def sub(name, old, new):
 sub('ppt/slides/slide1.xml', '2026-10-08', '2026-10-15')
 sub('ppt/slides/slide15.xml', '2026-10-08', '2026-10-15')
 sub('ppt/slideLayouts/slideLayout3.xml', 'GAE265 個人專題 · 2026-10-08', 'GAE265 個人專題 · 2026-10-15')
-sub('ppt/slides/slide4.xml', '網站只在本機執行，沒有站內聊天', '網站放在 Azure（只有本人能登入），也能在本機執行；沒有站內聊天')  # the 。 is its own run
+sub('ppt/slides/slide4.xml', '網站只在本機執行，沒有站內聊天', '網站放在 Azure（目前只開放本人）；示範版用合成資料，大家都能看；沒有站內聊天')  # the 。 is its own run
+# usage flow, Day 2: before the run → after the run (sync, score, LINE) → the run in detail → long term.
+# Order matters: some new texts are old texts of another card (活動頁, InBody…), so each card is rewritten before its text is reused.
+for old, new in [('使用流程：課前 → 課後 → 趨勢 → 來源與限制', '使用流程：課前 → 跑完 → 課後 → 長期'),
+                 ('Coach 課表步驟・原始', 'Coach 課表・白話一句'), ('步驟加總 vs 預估・程式', '課前 AI 解說（Claude）'),
+                 ('課前 AI 解說與限制', '名詞頁：課表、心率區間'),
+                 ('課後對照', '跑完通知'), ('活動頁', '同步・LINE'), ('三種配對狀態', 'Azure 每 15 分鐘同步'),
+                 ('逐段計畫 vs 實際・程式', '執行分數・程式'), ('AI 訓後回顧', 'LINE 推播到手機、手錶'),
+                 ('長期趨勢', '課後對照'), ('趨勢頁・身體組成', '活動頁'), ('訓練熱圖、今年 vs 去年', '逐段計畫 vs 實際・程式'),
+                 ('夜間 HRV（只並排）', '跑步動態・Garmin 分數'), ('InBody 標準範圍與誤差', 'AI 練後解說・數字核對'),
+                 ('來源與限制頁', '趨勢・身體組成・來源'), ('來源與限制', '長期與來源'), ('資料狀態與缺漏', '今年 vs 去年、夜間 HRV'),
+                 ('情境提醒與停用原因', 'InBody 標準範圍與誤差')]:
+    sub('ppt/slides/slide4.xml', f'<a:t>{old}</a:t>', f'<a:t>{new}</a:t>')
 for old, new in [('登入在後端；不存密碼，只存加密憑證', '登入在後端；不存密碼，憑證存在 Azure Files'),
                  ('現在：Claude Code 本機產生 → 改為網站內呼叫', '網站內按鈕呼叫 Claude API'),
                  ('不碰登入、不直接呼叫 AI', '登入、同步、AI 經伺服器'),
@@ -34,6 +46,7 @@ for old, new in [('登入在後端；不存密碼，只存加密憑證', '登入
                  ('網頁登入、網站內呼叫 LLM API、每人資料分開。', 'GitHub 登入、每 15 分鐘自動同步。')]:
     sub('ppt/slides/slide5.xml', old, new)
 sub('ppt/slides/slide6.xml', 'Claude Code 撰寫', 'Claude API 撰寫')
+sub('ppt/slides/slide5.xml', '連線：inbody-api-mcp', '本機 MCP 擷取後上傳')
 sub('ppt/slides/slide5.xml', '跑步、運動紀錄、Coach 課表', '跑步、Coach 課表、賽事、HRV')
 sub('ppt/slides/slide13.xml', '17 項 unittest 通過（標準函式庫）', '134 項 unittest 通過（標準函式庫）')
 for old, new in [('AI 解說 3 份：含 10/8 Tempo 課前解說', 'AI 解說 5 份：課前與練後'),
@@ -263,7 +276,7 @@ W_, L_, M_, B_ = 'FFFFFF', 'E8F1EE', 'D6D3CB', 'DCE7F2'
 DARK, SOFT = '1A1A18', '52514E'
 # deployment: everything that runs on Azure inside one dashed box; the services it calls on the right
 files['ppt/slides/slide21.xml'] = drawn_slide('部署方式：系統怎麼跑起來', ''.join([
-    _box(440, 215, 840, 600, None, [('Azure（學校訂閱・東南亞）：一個 Container App', 1300, True, SOFT)], dashed=True),
+    _box(440, 215, 840, 600, None, [('Azure（學校訂閱）：一個 Container App', 1300, True, SOFT)], dashed=True),
     _box(70, 280, 260, 200, '1C2B26', [('瀏覽器', 1600, True, W_), ('手機或電腦', 1150, False, M_), ('目標用戶在這裡操作', 1150, False, M_)]),
     _box(480, 290, 300, 200, '2F5F8F', [('內建登入（GitHub）', 1400, True, W_), ('Container Apps 驗證', 1150, False, B_), ('只放行允許名單', 1150, False, B_)]),
     _box(900, 290, 340, 200, '3B7B69', [('伺服器容器', 1600, True, W_), ('server.py・常駐 1 個', 1150, False, L_), ('每 15 分鐘自動同步', 1150, False, L_)]),
@@ -275,7 +288,6 @@ files['ppt/slides/slide21.xml'] = drawn_slide('部署方式：系統怎麼跑起
     _box(1370, 575, 560, 150, '2E8B57', [('LINE Messaging API', 1500, True, W_), ('Flex 訊息：分數＋一句總結＋看詳細', 1150, False, L_)]),
     _box(1370, 790, 560, 120, '1C2B26', [('手機 LINE → Garmin 手錶', 1500, True, W_), ('跑完收到通知，再點進網站看詳細', 1150, False, M_)]),
     _box(70, 860, 280, 110, 'F1EFE9', [('GitHub', 1400, True, DARK), ('程式碼（不含真實資料）', 1100, False, SOFT)]),
-    _box(440, 860, 840, 110, '8E5B1F', [('Vercel：示範版，只能看', 1400, True, W_), ('合成資料；沒有登入、同步、LINE、AI', 1100, False, 'F3E6D6')]),
     _arrow(330, 380, 480, 380, 'HTTPS', 332, 335, 130),
     _arrow(780, 390, 900, 390, '放行', 800, 345, 90),
     _arrow(1070, 490, 1070, 590, '讀寫', 1085, 520, 90),
