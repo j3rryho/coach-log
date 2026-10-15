@@ -188,7 +188,6 @@ files['ppt/presentation.xml'] = p.encode()
 if 'docProps/app.xml' in files:
     files['docProps/app.xml'] = re.sub(r'<Slides>\d+</Slides>', f'<Slides>{len(re.findall(r"<p:sldId ", p))}</Slides>', files['docProps/app.xml'].decode()).encode()
 
-files['ppt/media/qr-demo.png'] = open('presentation/qr-demo.png', 'rb').read()
 files['ppt/media/qr-line.png'] = open('presentation/qr-line.png', 'rb').read()
 ct = files['[Content_Types].xml'].decode()
 if 'Extension="png"' not in ct:
@@ -216,7 +215,6 @@ def _card(x, y, size):
             f'<p:blipFill><a:blip r:embed="rIdQR"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
             f'<p:spPr><a:xfrm><a:off x="{x + pad}" y="{y + pad}"/><a:ext cx="{size - 2 * pad}" cy="{size - 2 * pad}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
 
-DEMO = [('掃描試用示範版', 1200, True, 'bg1'), ('合成資料・不含個人紀錄', 1000, False, 'bg2'), ('coach-log-demo.vercel.app', 900, False, 'bg2')]
 BOT = [('先加入 LINE bot', 1200, True, 'bg1'), ('等一下一起收跑後通知', 1000, False, 'bg2'), ('Coach-Log・@358lslxt', 900, False, 'bg2')]
 
 def add_qr(n, image, LINES):
@@ -334,7 +332,7 @@ note = _text(950, 548640, 5650000, W - 2 * 548640, 600000, [
 files['ppt/slides/slide19.xml'] = (x19[:i19] + note + x19[i19:]).encode()
 
 add_qr(1, 'qr-line.png', BOT)
-add_qr(15, 'qr-demo.png', DEMO)
+# the closing slide has no QR: the site is personal for now (only the LINE bot on the cover is shared)
 
 with zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as out:
     out.writestr('[Content_Types].xml', files.pop('[Content_Types].xml'))
