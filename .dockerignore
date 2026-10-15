@@ -1,5 +1,6 @@
-# never in the image: personal data, keys, local tooling, decks
-data/
+# never in the image: personal data, keys, local tooling, decks (data/demo is synthetic and goes in)
+data/*
+!data/demo/
 site/data/
 .env.local
 .venv/

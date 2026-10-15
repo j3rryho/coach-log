@@ -7,6 +7,7 @@ import copy
 import datetime as dt
 import os
 import hashlib
+import base64
 import json
 import shutil
 import subprocess
@@ -1039,6 +1040,29 @@ class ContainerMode(unittest.TestCase):
         self.assertFalse(ok("/", signed, public=True, allowed="someone@example.com"))
         self.assertTrue(ok("/", {"X-MS-CLIENT-PRINCIPAL-NAME": "J3rryHo"}, public=True, allowed="j3rryho"))
         self.assertFalse(ok("/", {"X-MS-CLIENT-PRINCIPAL-NAME": "j3rryho2"}, public=True, allowed="j3rryho"))
+
+    def github(self, login=None, display=None, typ="urn:github:login"):
+        claims = [{"typ": "urn:github:name", "val": display or ""}]
+        if login is not None:
+            claims.append({"typ": typ, "val": login})
+        raw = base64.b64encode(json.dumps({"auth_typ": "github", "claims": claims}).encode()).decode().rstrip("=")
+        headers = {"X-MS-CLIENT-PRINCIPAL-IDP": "github", "X-MS-CLIENT-PRINCIPAL": raw}
+        if display:
+            headers["X-MS-CLIENT-PRINCIPAL-NAME"] = display
+        return headers
+
+    def test_github_sign_in_is_matched_on_the_login_never_the_display_name(self):
+        ok = self.server.access_ok
+        self.assertEqual(self.server.signed_in(self.github("J3rryHo")), ("github", "j3rryho"))
+        self.assertTrue(ok("/", self.github("J3rryHo"), public=True, allowed="j3rryho"))
+        # someone else names themselves "j3rryho" on GitHub: the display name must not let them in
+        self.assertFalse(ok("/", self.github("attacker", display="j3rryho"), public=True, allowed="j3rryho"))
+        self.assertFalse(ok("/", self.github(None, display="j3rryho"), public=True, allowed="j3rryho"))
+        self.assertEqual(self.server.signed_in({"X-MS-CLIENT-PRINCIPAL-IDP": "github", "X-MS-CLIENT-PRINCIPAL": "%%%"}), ("github", ""))
+        # Microsoft sign-in keeps using the principal name (an email)
+        aad = {"X-MS-CLIENT-PRINCIPAL-IDP": "aad", "X-MS-CLIENT-PRINCIPAL-NAME": "Runner@Example.com"}
+        self.assertTrue(ok("/", aad, public=True, allowed="runner@example.com"))
+        self.assertIn("沒有給出", self.server.denied_message("", "github"))
 
     def test_refusal_names_the_signed_in_account(self):
         self.assertIn("需要先登入", self.server.denied_message(""))

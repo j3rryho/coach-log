@@ -21,6 +21,9 @@ RUN pip install --no-cache-dir -r requirements-server.txt
 COPY build.py context_report.py safecalc.py rules.json sync.py server.py notify_line.py ai.py envfile.py ./
 COPY scripts/add_snapshot.py scripts/
 COPY site/ site/
+# the synthetic demo, so the online copy can switch to it like the local one; real data is mounted at run time
+COPY data/demo/ data/demo/
+RUN python build.py --dataset demo >/dev/null
 
 RUN mkdir -p data/real \
     && useradd --create-home --uid 1000 coach \

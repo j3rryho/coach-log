@@ -16,11 +16,12 @@ const app = document.getElementById('app');
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 /** ?data=demo selects the dataset; real and demo are separate files and never mixed.
- *  A copy served from anywhere but this computer carries only the demo data, so it opens on it. */
-function datasetFromUrl() {
+ *  Otherwise: wherever server.py answers (this computer, or the signed-in Azure copy) opens on the real data;
+ *  a static copy elsewhere (Vercel) carries only the demo data, so it opens on that. */
+function datasetFor(server) {
   const value = new URLSearchParams(location.search).get('data');
   if (DATASETS.includes(value)) return value;
-  return LOCAL_HOSTS.includes(location.hostname) ? 'real' : 'demo';
+  return server || LOCAL_HOSTS.includes(location.hostname) ? 'real' : 'demo';
 }
 
 export function datasetHref(kind, hash = location.hash) {
@@ -139,16 +140,18 @@ function renderError(kind, error) {
   );
 }
 
-const kind = datasetFromUrl();
-Promise.all([loadSite(kind), kind === 'real' ? serverStatus() : null])
-  .then(([site, server]) => {
-    const ctx = indexSite(site);
-    // server.py adds login, sync, LINE and AI controls; a static server shows the read-only site
-    ctx.server = server;
-    document.getElementById('nav-sync').hidden = !server;
-    renderDataset(site);
-    renderFooter(site);
-    window.addEventListener('hashchange', () => render(ctx));
-    render(ctx);
-  })
-  .catch((error) => renderError(kind, error));
+serverStatus().then((server) => {
+  const kind = datasetFor(server);
+  return loadSite(kind)
+    .then((site) => {
+      const ctx = indexSite(site);
+      // server.py adds login, sync, LINE and AI controls (real data only); a static server shows the read-only site
+      ctx.server = kind === 'real' ? server : null;
+      document.getElementById('nav-sync').hidden = !ctx.server;
+      renderDataset(site);
+      renderFooter(site);
+      window.addEventListener('hashchange', () => render(ctx));
+      render(ctx);
+    })
+    .catch((error) => renderError(kind, error));
+});

@@ -34,6 +34,7 @@ what keeps everyone else out). /api/health and the LINE webhook are the only ope
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import sys
@@ -76,11 +77,40 @@ def access_ok(path: str, headers, public: bool, allowed: str = "") -> bool:
         return False
     if path in OPEN_PATHS:
         return True
-    user = (headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or "").strip().lower()
+    user = signed_in(headers)[1]
     return bool(user) and user in allowed_names(allowed)
+
+
+def principal(headers) -> dict:
+    """X-MS-CLIENT-PRINCIPAL: base64 JSON {auth_typ, claims: [{typ, val}]} that Azure adds after sign-in."""
+    raw = (headers.get("X-MS-CLIENT-PRINCIPAL") or "").strip()
+    try:
+        data = json.loads(base64.b64decode(raw + "=" * (-len(raw) % 4)))
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def signed_in(headers) -> tuple:
+    """(provider, account) Azure signed in, both lowercased; account '' when there is none to trust.
+    GitHub: the login (unique, cannot be taken) from the claims, never X-MS-CLIENT-PRINCIPAL-NAME, which can hold
+    the display name anyone can set to anything. Others (Microsoft): X-MS-CLIENT-PRINCIPAL-NAME.
+    Azure strips these headers from outside requests, so they come only from its sign-in."""
+    info = principal(headers)
+    provider = (headers.get("X-MS-CLIENT-PRINCIPAL-IDP") or info.get("auth_typ") or "").strip().lower()
+    if provider == "github":
+        for claim in info.get("claims") or []:
+            if isinstance(claim, dict) and str(claim.get("typ", "")).lower().endswith("github:login"):
+                return provider, str(claim.get("val", "")).strip().lower()
+        return provider, ""
+    return provider, (headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or "").strip().lower()
+
+
 def denied_message(who: str, provider: str = "") -> str:
     """Why a public request was refused, naming the account Azure signed in (so a wrong list is obvious)."""
     if not who:
+        if provider:
+            return f"已經用 {provider} 登入，但 Azure 沒有給出可以信任的帳號名稱"
         return "需要先登入（Azure 內建登入）"
     return f"你登入的{f' {provider} ' if provider else ''}帳號是「{who}」，不在允許名單內（COACH_LOG_ALLOWED_USERS）"
 
@@ -252,12 +282,14 @@ class Handler(SimpleHTTPRequestHandler):
     # ── routes ──
     def denied(self) -> bool:
         path = urlparse(self.path).path
+        if PUBLIC and path in OPEN_PATHS and any(k.lower().startswith("x-ms-client-principal") for k in self.headers.keys()):
+            sys.stderr.write(f"  ! 警告：免登入路徑 {path} 收到登入標頭，Azure 沒有清掉外部送來的 X-MS-CLIENT-PRINCIPAL*\n")
         if access_ok(path, self.headers, PUBLIC, os.environ.get("COACH_LOG_ALLOWED_USERS", "")):
             return False
-        who = (self.headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or "").strip()
-        provider = (self.headers.get("X-MS-CLIENT-PRINCIPAL-IDP") or "").strip()
-        label = " ".join(x for x in (provider, "帳號", who) if x) if who else "未登入"
-        sys.stderr.write(f"  ✗ 拒絕 {path}：{label}\n")
+        provider, who = signed_in(self.headers)
+        label = " ".join(x for x in (provider, "帳號", who) if x) if who else (f"{provider} 登入但沒有帳號名稱" if provider else "未登入")
+        types = [c.get("typ") for c in principal(self.headers).get("claims") or [] if isinstance(c, dict)]
+        sys.stderr.write(f"  ✗ 拒絕 {path}：{label}" + (f"（登入資訊欄位：{', '.join(map(str, types))}）" if types else "") + "\n")
         if "text/html" in (self.headers.get("Accept") or ""):
             body = denied_page(who, provider).encode()
             self.send_response(HTTPStatus.UNAUTHORIZED)

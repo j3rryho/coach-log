@@ -14,6 +14,9 @@
 | 首頁白話課表＋計畫時間軸；趨勢、身體組成「重點」卡 | `site/js/views/common.js`、`home.js`、`build.py`（`trend_highlights`、`body_highlights`） | 老師回饋：易讀性 | `Highlights`、`WeekView` 測試；瀏覽器桌面／375 px／深色 |
 | Azure 第一階段：容器上線（登入前一律 401） | `Dockerfile`、`deploy/azure-template.yaml`、`scripts/azure_github_login.sh`、`scripts/azure_secrets.sh`、`docs/AZURE.md` | 線上版要做到本機版能做的事；學生帳號不能建 Microsoft 登入，改 GitHub 登入；金鑰由使用者自己的終端機設定，不經過對話 | Azure 實測：健康檢查 200、未登入 401、偽造本人標頭 401、`..` 繞路 401；腳本用假的 `az` 測過只印名稱 |
 | 容器模式必須有允許名單；拒絕含 `.`／`..` 的路徑 | `server.py`（`access_ok`、`allowed_names`） | 任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關；免登入路徑不能被拿來繞到資料檔 | `ContainerMode` 測試（122 項全過） |
+| 線上版 GitHub 登入實測通過 | `server.py`（`signed_in`、`principal`、`denied_page`） | GitHub 登入時 `X-MS-CLIENT-PRINCIPAL-NAME` 是空的；改比對登入資訊裡的 GitHub 帳號名稱，顯示名稱不算數；被拒絕時頁面與記錄寫出 Azure 認得的帳號 | `ContainerMode` 測試（含冒用顯示名稱）；本人在 Azure 上登入成功 |
+| 有伺服器就開真實資料；映像檔附示範資料 | `site/js/app.js`（`datasetFor`）、`Dockerfile`、`.dockerignore` | 原本「不是 localhost 就開示範資料」，線上版卡在載入中；Vercel 沒有伺服器，照舊開示範資料 | 本機容器＋登入代理，用 `coachlog.localhost` 在瀏覽器測過真實／示範／同步頁 |
+| Garmin 未登入時同步頁多一個「false」 | `site/js/views/sync.js` | 原生 `append` 會把 false 印成文字 | 瀏覽器確認消失 |
 | Day 2 簡報、逐字稿、流程表 | `presentation/script-day2-7min.md`、`day2-demo-runsheet.md` | 照老師 Demo Day 五段順序；精簡版 9 頁，計時排到 6:30 | PowerPoint 匯出 PDF 檢查 |
 
 ### 修改

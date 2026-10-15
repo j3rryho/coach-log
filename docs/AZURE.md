@@ -5,7 +5,7 @@
 
 網址：<https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>
 
-> 狀態（10/15）：資源已建好，容器 v3 在跑，GitHub 登入已開（10/15）。
+> 狀態（10/15）：資源已建好，容器 v5 在跑，GitHub 登入已開、本人實測登入成功（10/15）。
 > **還差你做的三步**：開 GitHub 登入、帶上 LINE 設定、在線上同步頁登入 Garmin（見「你要做的步驟」）。
 
 ## 已建立的資源（資源群組 `GAE26528RG`，東南亞／新加坡）
@@ -13,7 +13,7 @@
 | 資源 | 名稱 | 說明 |
 |---|---|---|
 | 儲存體帳戶＋檔案共用 | `coachlog26528` / `coachlog-data`（5 GB） | 掛在容器的 `/app/data/real`：快照、Garmin 登入憑證、server_state、`env.local`；容器重開不會遺失。只有容器裡的 `coach` 使用者（uid 1000）讀得到 |
-| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v3`，在本機用 OrbStack 建置後推上去 |
+| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v5`（含合成的示範資料），在本機用 OrbStack 建置後推上去 |
 | Container Apps 環境 | `coachlog-env` | 不接 Log Analytics（省錢）；即時記錄用 `az containerapp logs show` 看 |
 | Container App | `coachlog` | 1 個常駐副本（0.25 vCPU／0.5 GB），常駐才有每 15 分鐘的自動同步 |
 
@@ -31,7 +31,9 @@
 ## 安全底線（程式已強制，有測試）
 
 - `--host 0.0.0.0` 時：沒設 `COACH_LOG_AUTH=azure` 或 `COACH_LOG_ALLOWED_USERS` 都拒絕啟動。
-- 每個請求都要有 Azure 登入後加上的 `X-MS-CLIENT-PRINCIPAL-NAME`，而且要在允許名單內（不分大小寫）。**任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關。**
+- 每個請求都要是 Azure 登入過的帳號，而且在允許名單內（不分大小寫）。**任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關。**
+- GitHub 登入比對的是 **GitHub 帳號名稱（login）**，從 Azure 附上的 `X-MS-CLIENT-PRINCIPAL` 讀；不用 `X-MS-CLIENT-PRINCIPAL-NAME`——GitHub 登入時它是空的或顯示名稱，顯示名稱誰都能改成 `j3rryho`。
+- Azure 會清掉外部送來的 `X-MS-CLIENT-PRINCIPAL*` 標頭（10/15 實測：送到免登入路徑的偽造標頭沒有傳進程式）；萬一哪天沒清，記錄會出現「! 警告：免登入路徑 … 收到登入標頭」。
 - 路徑裡有 `.` 或 `..` 的請求一律拒絕（Azure 對免登入路徑不檢查登入，不能讓人從 `/webhook/line/../..` 繞到資料檔）。
 - 免登入的只有 `/api/health`（健康檢查）和 `/webhook/line`（LINE 伺服器，有簽章檢查）。
 - **開 GitHub 登入之前，名單是一串隨機值**：外人就算自己加上標頭也進不來（已實測 401）。
@@ -81,10 +83,10 @@ scripts/azure_secrets.sh
 ## 更新程式之後怎麼重新部署
 
 ```bash
-docker build --platform linux/amd64 -t coachlog26528.azurecr.io/coachlog:v3 .
+docker build --platform linux/amd64 -t coachlog26528.azurecr.io/coachlog:v6 .
 az acr login -n coachlog26528
-docker push coachlog26528.azurecr.io/coachlog:v3
-az containerapp update -g GAE26528RG -n coachlog --image coachlog26528.azurecr.io/coachlog:v3
+docker push coachlog26528.azurecr.io/coachlog:v6
+az containerapp update -g GAE26528RG -n coachlog --image coachlog26528.azurecr.io/coachlog:v6
 ```
 
 只換映像檔用 `--image`，不會動到環境變數和 secret。

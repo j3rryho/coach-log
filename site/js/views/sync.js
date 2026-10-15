@@ -99,8 +99,9 @@ function garminBlock(server) {
         h('label', {}, '密碼', password),
         h('button', { class: 'chip', type: 'submit' }, '登入 Garmin')
       ),
-      hasLogin && h('p', { class: 'note' }, '新的登入成功之前，目前的登入憑證會保留；登入失敗也不影響同步。 ',
-        h('button', { class: 'chip', type: 'button', onclick: () => loggedIn() }, '取消，繼續用目前的登入')),
+      // native append would print `false` when there is no login yet
+      hasLogin ? h('p', { class: 'note' }, '新的登入成功之前，目前的登入憑證會保留；登入失敗也不影響同步。 ',
+        h('button', { class: 'chip', type: 'button', onclick: () => loggedIn() }, '取消，繼續用目前的登入')) : '',
       out
     );
   };
