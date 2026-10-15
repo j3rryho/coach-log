@@ -1,5 +1,5 @@
 """完整版 → 精簡版：只留指定的投影片（預設是 deck04 → deck05 的 Day 2 精簡版）。
-    python3 make_deck05.py <full.pptx> <short.pptx> [slide ids, comma-separated]
+    python3 make_deck05.py <full.pptx> <short.pptx> [slide ids, comma-separated] [--in-this-order]
 """
 import re, sys, zipfile, posixpath
 src, dst = sys.argv[1], sys.argv[2]
@@ -26,6 +26,12 @@ for sid, rid in re.findall(r'<p:sldId id="(\d+)" r:id="(rId\d+)"/>', pres):
             notes = posixpath.normpath(posixpath.join('ppt/slides', target))
             drop_parts.update({notes, notes.replace('notesSlides/', 'notesSlides/_rels/') + '.rels'})
 pres = re.sub(r'<p14:section name="[^"]*" id="[^"]*"><p14:sldIdLst></p14:sldIdLst></p14:section>', '', pres)
+if "--in-this-order" in sys.argv[4:]:
+    # put the kept slides in the order given (e.g. demo first, then the slides); the sections no longer match, so drop them
+    rid_of = dict(re.findall(r'<p:sldId id="(\d+)" r:id="(rId\d+)"/>', pres))
+    order = ''.join(f'<p:sldId id="{sid}" r:id="{rid_of[sid]}"/>' for sid in KEEP)
+    pres = re.sub(r'<p:sldIdLst>.*?</p:sldIdLst>', f'<p:sldIdLst>{order}</p:sldIdLst>', pres, flags=re.S)
+    pres = re.sub(r'<p:ext uri="\{521415D9-36F7-43E2-AB2F-B90AF26B5E84\}">.*?</p:ext>', '', pres, flags=re.S)
 pres = re.sub(r'<p14:section name="[^"]*" id="[^"]*"><p14:sldIdLst/></p14:section>', '', pres)
 files['ppt/presentation.xml'] = pres.encode()
 files['ppt/_rels/presentation.xml.rels'] = rels.encode()

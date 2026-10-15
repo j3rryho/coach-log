@@ -6,7 +6,7 @@ Run from the repo root (it reads presentation/images and presentation/qr-*.png):
         presentation/decks/2026-10-15-azure/coachlog-deck06-azure.pptx
 Then the short version, same slides as deck05 plus the Azure lessons slide:
     python3 presentation/decks/tools/make_deck05.py <deck06> <short> 256,271,275,276,277,279,278,272,273,274,270
-Numbers on the slides (tests, line counts) are as of 10/15 12:30; update them here and rebuild.
+Numbers on the slides (tests, line counts) are as of 10/15 13:45; update them here and rebuild.
 """
 import re, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
@@ -35,7 +35,7 @@ for old, new in [('登入在後端；不存密碼，只存加密憑證', '登入
     sub('ppt/slides/slide5.xml', old, new)
 sub('ppt/slides/slide6.xml', 'Claude Code 撰寫', 'Claude API 撰寫')
 sub('ppt/slides/slide5.xml', '跑步、運動紀錄、Coach 課表', '跑步、Coach 課表、賽事、HRV')
-sub('ppt/slides/slide13.xml', '17 項 unittest 通過（標準函式庫）', '130 項 unittest 通過（標準函式庫）')
+sub('ppt/slides/slide13.xml', '17 項 unittest 通過（標準函式庫）', '134 項 unittest 通過（標準函式庫）')
 for old, new in [('AI 解說 3 份：含 10/8 Tempo 課前解說', 'AI 解說 5 份：課前與練後'),
                  ('10/15 前要做', '10/15 新增（已完成）'),
                  ('網頁登入：各自連結 Garmin／InBody', 'Garmin 網頁登入＋自動同步'),
@@ -82,7 +82,7 @@ files['ppt/slides/slide16.xml'] = table_slide('Day 2：老師 10/8 的回饋，�
     ['溫濕度、風速、風向', '每次跑步附氣溫、濕度、露點、風向風速；露點分級規則已刪除', '活動頁、LINE'],
     ['分數＋推播', '執行分數；同步到新的跑步就自動傳 LINE（手機、手錶已實測）', '首頁、LINE'],
     ['可讀性', '首頁一張分數卡：分數、一句總結、三個數字；時間軸標出偏離與沒跑到', '首頁、活動頁'],
-    ['長期維護', '規則參數集中在 rules.json；同步保留原始回應，可重新轉換；130 項測試', '來源與限制頁'],
+    ['長期維護', '規則參數集中在 rules.json；同步保留原始回應，可重新轉換；134 項測試', '來源與限制頁'],
 ])
 files['ppt/slides/slide17.xml'] = table_slide('執行分數：本站規則 vs Garmin 自己的分數', [
     ['跑步', '本站（rules.json v2）', 'Garmin Execution Score'],
@@ -125,13 +125,13 @@ files['ppt/slides/slide20.xml'] = table_slide('解決方案：用了哪些技術
 ])
 files['ppt/slides/slide23.xml'] = table_slide('Code Review：程式怎麼分工', [
     ['檔案', '做什麼', '看點'],
-    ['build.py（1,594 行）＋rules.json', '快照 → 核對 → 計算分數 → site.json', '標準函式庫；規則參數都在 rules.json'],
-    ['sync.py（914 行）', 'Garmin 登入、同步、歷史回補', '只讀；原始回應另存，經緯度先刪'],
+    ['build.py（1,677 行）＋rules.json', '快照 → 核對 → 計算分數 → site.json', '標準函式庫；規則參數都在 rules.json'],
+    ['sync.py（939 行）', 'Garmin 登入、同步、歷史回補', '只讀；原始回應另存，經緯度先刪'],
     ['server.py（570 行）', '網頁按鈕的 API、自動同步、登入守門', '無允許名單不啟動；比對 GitHub 帳號'],
     ['ai.py（445 行）', 'Claude API 解說與數字核對', 'AI 寫出不在清單上的數字就不發布'],
-    ['site/js（3,560 行）', '網頁畫面（沒有用框架）', '桌面、手機、深色模式都檢查過'],
+    ['site/js（3,986 行）', '網頁畫面（沒有用框架）', '桌面、手機、深色模式都檢查過'],
     ['Dockerfile＋deploy／scripts', '容器映像檔與 Azure 設定', '映像檔不含資料與金鑰；金鑰用腳本帶上'],
-    ['tests（130 項）', '建置、分數、同步、LINE、AI、容器守門', '不連網，外部服務用替身測'],
+    ['tests（134 項）', '建置、分數、同步、LINE、AI、容器守門', '不連網，外部服務用替身測'],
 ])
 files['ppt/slides/slide24.xml'] = table_slide('Azure 上線：踩過的坑與解法', [
     ['問題', '原因', '解法'],
