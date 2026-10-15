@@ -1,6 +1,6 @@
 # 交接（HANDOFF）
 
-最後更新：2026-10-15（+08:00）· Day 2 展示版：本機伺服器、自動同步、LINE、AI 自動解說、易讀性；下一步是 Azure 多人版（見文末）
+最後更新：2026-10-15 下午（+08:00）· **線上版在 Azure 完成**（只開放本人，GitHub 登入）：同步、LINE、AI、賽事、HRV、心率區間都會自己抓；新增「名詞」頁與主題切換。下一步等老師 review 後再決定（見文末）
 
 - **專案位置**：`~/Documents/Vibe-Coding/coach-log`（macOS，使用者 se-iauho）。`~/Downloads/coach-log` 已不存在；舊文件若寫 Downloads 路徑，以這裡為準。
 - **Documents 是 iCloud Drive**：刪除後立刻重建資料夾會產生「raw 2」這類衝突副本。`scripts/make_demo.py` 已改成原地更新；不要用 `rm -rf` 再重建資料夾。
@@ -36,6 +36,9 @@
 | **10/15：易讀性** | 完成 | 首頁「今天的課」一句白話課表＋計畫時間軸；活動頁只留一個「AI 解說」區塊、順序改成分數 → AI → 細節；趨勢、身體組成頁頂部「重點」卡（`trend_highlights`、`body_highlights`）；週課表改成週一到週日（過去的日子用 FIT 內嵌課表）；深色模式熱度圖月份、整頁焦點框 |
 | **10/15：Day 2 簡報** | 完成 | 精簡版 `coachlog-deck05-day2-short.pptx`（10 頁，逐字稿用這份）、完整版 `coachlog-deck04-day2.pptx`（23 頁）；在 `presentation/decks/2026-10-15-day2/`、gitignored，由 `presentation/decks/tools/make_deck04.py`／`make_deck05.py` 從 deck03 產生 |
 | **10/15：Azure 版簡報** | 完成 | `presentation/decks/2026-10-15-azure/`：完整版 `coachlog-deck06-azure.pptx`（24 頁）、精簡版 `-short`（11 頁），技術棧／部署／流程／Code Review／架構／範圍／下一步改成 Azure 版，加一頁「踩過的坑」；`tools/make_deck06.py` 產生。所有簡報的索引：`presentation/decks/README.md` |
+| **10/15 下午：Azure 線上版** | 完成 | <https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>（容器 v11，`docs/AZURE.md`）。GitHub 登入＋允許名單；從 Azure 登入 Garmin 可行；本機歷史已上傳；同步：活動與課表每 15 分鐘、賽事每天、HRV 每 6 小時、心率區間每天；只通知 24 小時內的跑步；同步頁「抓完整歷史」（5 年活動＋90 晚 HRV）。**本機的自動同步已關**，以線上版為主 |
+| **10/15 下午：名詞頁、主題** | 完成 | `#/glossary`：課表類型、心率區間（手錶設定＋實驗室 VT1／VT2，`data/real/profile.json`）、跑步動態（Forerunner 955 手冊色條，標出「你」）、訓練效果、跑步經濟性（替代指標：每次心跳跑幾公尺）；活動頁「跑步動態」卡；右上主題切換（自動／淺色／深色） |
+| **10/15 下午：簡報整理** | 完成 | 所有簡報在 `presentation/decks/<場次>/`，索引 `presentation/decks/README.md`；最新 deck06（完整 24 頁、精簡 11 頁）＋逐字稿 `presentation/script-azure-7min.md`（排到 5:25） |
 | **10/14：執行分數 v2**（`rules.json`） | 完成 | 沒跑到的時間算 0、不完美最高 99；同時顯示 Garmin 的分數。10/8 Tempo 38%（Garmin 19%） |
 | **Day 2（10/15）展示材料** | 完成 | `presentation/day2-demo-runsheet.md`、`script-day2-7min.md`、`presentation/decks/2026-10-15-day2/`（gitignored） |
 | 部署 | 受阻（需使用者決定） | 涉及對外公開與健康資料；不可自行部署 |
@@ -99,11 +102,16 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 - 預覽：`~/Downloads/.claude/launch.json` 與 `~/Documents/Vibe-Coding/.claude/launch.json` 都有 `coach-log`（`node serve.mjs 8123`）與 `coach-log-slides`（8124）。
 - 簡報檢查：沒有 LibreOffice。PowerPoint 匯出要存到它的沙盒資料夾 `~/Library/Containers/com.microsoft.Powerpoint/Data/`。
 
-## 下一位 AI 最適合先做的 3 件事（10/15 更新）
+## 下一位 AI 最適合先做的事（10/15 下午更新）
 
-1. **Azure 第一階段**（10/15 資源已建好、容器 v2 在跑，見 `docs/AZURE.md`）：剩他自己做的三步——建 GitHub OAuth App 後跑 `scripts/azure_github_login.sh`、跑 `scripts/azure_secrets.sh` 帶上 LINE 設定、在線上同步頁登入 Garmin。**最優先實測 Garmin 會不會擋雲端 IP 的登入**。學生角色不能建應用程式註冊（所以不用 Microsoft 登入）、不能指派 AcrPull（所以用倉庫管理帳號）、不能建預算提醒。
-2. **Azure 第二階段**：多人帳號、每人資料分開、LINE 帳號綁定（webhook＋綁定碼）、Key Vault 加密憑證、計時器同步；有公開網址後設定 `COACH_LOG_PUBLIC_URL`。
-3. InBody 網頁登入與同步；`profile.json` 與文件數字自動產生（單一資料來源的剩餘兩項）。
+他說等 demo 完、拿到老師的 review 再決定方向。目前已知的選項：
+
+1. **今天跑完 Sprint**：確認線上版 15 分鐘內傳 LINE；AI 自動解說（線上沒開）要不要開由他決定。
+2. **維運**：這個訂閱不能設預算提醒，要到 Portal「成本管理」看（預估每月 US$8–20）；線上記錄不保留（沒接 Log Analytics）。
+3. **資料**：本機和線上會越差越多（線上每 15 分鐘同步）；要在本機用就要寫從 Azure 下載的腳本。新的 InBody 量測要在本機用 MCP 抓再上傳（還沒有安全合併上傳的腳本；10/15 的合併做法見 `docs/AZURE.md` 第 5 步）。
+4. **心率區間**：10/15 讀到的手錶設定是 %Max HR、下限 89／121／131／151／164，和 10/2 他設的 %HRR、111／124／138／151／165 不同（原因不明）；已請他在手錶上確認。
+5. **Vercel 示範站**還是 10/14 的版本，推 main 不會自動部署；之後若把示範資料放到 Azure 的免登入路徑，就能只留一個網址、收掉 Vercel。
+6. **延後的功能**：第二階段多人版（每人資料分開、LINE 綁定、Key Vault、錯開同步時間）、InBody 網頁登入、文件數字自動產生、評估 Garmin 官方 API。
 
 ### 10/14 的待辦（大多已完成，留作紀錄）
 
