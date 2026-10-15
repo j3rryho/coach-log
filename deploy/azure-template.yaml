@@ -1,0 +1,31 @@
+# Container template for the Azure container app `coachlog` (resource group GAE26528RG).
+# Applied with: az containerapp update -g GAE26528RG -n coachlog --yaml deploy/azure-template.yaml
+# Only `template` is here: ingress, registry and secrets stay as they are (the CLI PATCHes).
+# Secrets set later (scripts/azure_secrets.sh) add env entries; keep them here too before re-applying.
+properties:
+  template:
+    containers:
+      - name: coachlog
+        image: coachlog26528.azurecr.io/coachlog:v2
+        resources:
+          cpu: 0.25
+          memory: 0.5Gi
+        env:
+          - name: COACH_LOG_AUTH
+            value: azure
+          - name: COACH_LOG_ALLOWED_USERS
+            value: j3rryho
+          - name: COACH_LOG_PUBLIC_URL
+            value: https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io
+        volumeMounts:
+          - volumeName: data
+            mountPath: /app/data/real
+    scale:
+      minReplicas: 1
+      maxReplicas: 1
+    volumes:
+      - name: data
+        storageType: AzureFile
+        storageName: coachdata
+        # the image runs as user coach (uid 1000); only that user can read the share's files
+        mountOptions: uid=1000,gid=1000,dir_mode=0700,file_mode=0600

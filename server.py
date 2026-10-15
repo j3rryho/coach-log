@@ -42,7 +42,7 @@ import traceback
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -67,8 +67,14 @@ def allowed_names(allowed: str) -> set:
 
 
 def access_ok(path: str, headers, public: bool, allowed: str = "") -> bool:
-    """Local: everything. Public: open paths, or a request Azure has signed in as one of `allowed` (empty = nobody)."""
-    if not public or path in OPEN_PATHS:
+    """Local: everything. Public: open paths, or a request Azure has signed in as one of `allowed` (empty = nobody).
+    Public paths with '.' or '..' segments are refused: Azure skips sign-in for the open paths, and the static
+    file handler would otherwise resolve /webhook/line/../../data/… to a data file."""
+    if not public:
+        return True
+    if any(part in (".", "..") for part in unquote(path).split("/")):
+        return False
+    if path in OPEN_PATHS:
         return True
     user = (headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or "").strip().lower()
     return bool(user) and user in allowed_names(allowed)

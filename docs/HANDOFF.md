@@ -100,7 +100,7 @@ python3 build.py --dataset demo --as-of 2026-10-09T08:00+08:00
 
 ## 下一位 AI 最適合先做的 3 件事（10/15 更新）
 
-1. **Azure 第一階段**：把 `server.py` 包成容器放上 Azure（Container Apps＋Azure Files 掛 `data/real`），前面加 Azure 內建登入只開放他本人；**最優先實測 Garmin 會不會擋雲端 IP 的登入**。需要他安裝 Azure CLI 並自己 `az login`。
+1. **Azure 第一階段**（10/15 資源已建好、容器 v2 在跑，見 `docs/AZURE.md`）：剩他自己做的三步——建 GitHub OAuth App 後跑 `scripts/azure_github_login.sh`、跑 `scripts/azure_secrets.sh` 帶上 LINE 設定、在線上同步頁登入 Garmin。**最優先實測 Garmin 會不會擋雲端 IP 的登入**。學生角色不能建應用程式註冊（所以不用 Microsoft 登入）、不能指派 AcrPull（所以用倉庫管理帳號）、不能建預算提醒。
 2. **Azure 第二階段**：多人帳號、每人資料分開、LINE 帳號綁定（webhook＋綁定碼）、Key Vault 加密憑證、計時器同步；有公開網址後設定 `COACH_LOG_PUBLIC_URL`。
 3. InBody 網頁登入與同步；`profile.json` 與文件數字自動產生（單一資料來源的剩餘兩項）。
 

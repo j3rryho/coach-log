@@ -12,6 +12,8 @@
 | Claude 金鑰檢查與網頁設定 | `ai.py`（`check_key`）、`envfile.py`、`site/js/views/sync.js` | 10/15 金鑰無效時看不出原因；驗證通過才寫入 `.env.local` | 使用者實測「金鑰有效」 |
 | 安全的重新登入、LINE 廣播 | `sync.py`（`GarminSession._finish`）、`notify_line.py`（`broadcast`） | 展示時現場登入失敗不掉線、換別人帳號會被擋；全場收通知 | `GarminRelogin`、`LineCheck` 測試 |
 | 首頁白話課表＋計畫時間軸；趨勢、身體組成「重點」卡 | `site/js/views/common.js`、`home.js`、`build.py`（`trend_highlights`、`body_highlights`） | 老師回饋：易讀性 | `Highlights`、`WeekView` 測試；瀏覽器桌面／375 px／深色 |
+| Azure 第一階段：容器上線（登入前一律 401） | `Dockerfile`、`deploy/azure-template.yaml`、`scripts/azure_github_login.sh`、`scripts/azure_secrets.sh`、`docs/AZURE.md` | 線上版要做到本機版能做的事；學生帳號不能建 Microsoft 登入，改 GitHub 登入；金鑰由使用者自己的終端機設定，不經過對話 | Azure 實測：健康檢查 200、未登入 401、偽造本人標頭 401、`..` 繞路 401；腳本用假的 `az` 測過只印名稱 |
+| 容器模式必須有允許名單；拒絕含 `.`／`..` 的路徑 | `server.py`（`access_ok`、`allowed_names`） | 任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關；免登入路徑不能被拿來繞到資料檔 | `ContainerMode` 測試（122 項全過） |
 | Day 2 簡報、逐字稿、流程表 | `presentation/script-day2-7min.md`、`day2-demo-runsheet.md` | 照老師 Demo Day 五段順序；精簡版 9 頁，計時排到 6:30 | PowerPoint 匯出 PDF 檢查 |
 
 ### 修改

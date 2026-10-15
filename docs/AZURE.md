@@ -1,84 +1,116 @@
-# Azure 部署計畫（第一階段：只有自己能用的線上版）
+# Azure 部署（第一階段：只有自己能用的線上版）
 
 目標：線上版做到本機版能做的一切（Garmin 登入、同步、分數、LINE 自動通知、AI 解說），先只開放本人。
 多人版（每人資料分開、LINE 綁定、Key Vault）是第二階段，見文末。
 
-> 狀態（10/15）：`Dockerfile`、`.dockerignore`、`server.py` 的容器模式已完成並有測試；**還沒有建立任何 Azure 資源**。
-> 本機實測（OrbStack，`docker build --platform linux/amd64`，約 28 秒、68 MB）：映像檔沒有資料與 `.env*`、以非 root 使用者 `coach` 執行；
-> 沒設 `COACH_LOG_AUTH` 拒絕啟動；健康檢查 200、未登入 401、名單內 200（email 不分大小寫）、名單外 401、未登入 POST 401；
-> 空的掛載資料夾第一次啟動會自動建置網站資料，憑證資料夾寫進掛載點。
-> 下面的指令是草稿：實際執行前要先確認帳號的權限（能不能建立資源群組、能用哪些區域與服務）與 Azure CLI 版本。
+網址：<https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>
 
-## 架構
+> 狀態（10/15）：資源已建好，容器 v2 在跑（健康檢查 200，其他一律 401）。
+> **還差你做的三步**：開 GitHub 登入、帶上 LINE 設定、在線上同步頁登入 Garmin（見「你要做的步驟」）。
 
-| 元件 | Azure 服務 | 說明 |
+## 已建立的資源（資源群組 `GAE26528RG`，東南亞／新加坡）
+
+| 資源 | 名稱 | 說明 |
 |---|---|---|
-| 伺服器＋網站 | Container Apps（1 個常駐副本） | 跑 `Dockerfile` 的映像檔；常駐才有自動同步 |
-| 資料 | Azure Files，掛在 `/app/data/real` | 快照、Garmin 登入憑證、server_state、`env.local`；重開不會遺失 |
-| 登入 | Container Apps 內建驗證（Microsoft 帳號） | `COACH_LOG_AUTH=azure`＋`COACH_LOG_ALLOWED_USERS=<你的 email>`；`/api/health`、`/webhook/line` 例外 |
-| 金鑰 | Container Apps secrets → 環境變數 | `LINE_CHANNEL_ACCESS_TOKEN`、`LINE_USER_ID`、`ANTHROPIC_API_KEY`；也可在同步頁貼 Claude 金鑰（寫入 Azure Files 的 `env.local`） |
-| 映像檔 | Azure Container Registry（`az containerapp up --source` 會自動建立） | 雲端建置，本機不用開 Docker |
+| 儲存體帳戶＋檔案共用 | `coachlog26528` / `coachlog-data`（5 GB） | 掛在容器的 `/app/data/real`：快照、Garmin 登入憑證、server_state、`env.local`；容器重開不會遺失。只有容器裡的 `coach` 使用者（uid 1000）讀得到 |
+| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v2`，在本機用 OrbStack 建置後推上去 |
+| Container Apps 環境 | `coachlog-env` | 不接 Log Analytics（省錢）；即時記錄用 `az containerapp logs show` 看 |
+| Container App | `coachlog` | 1 個常駐副本（0.25 vCPU／0.5 GB），常駐才有每 15 分鐘的自動同步 |
 
-## 安全底線（程式已強制）
+設定的單一來源是 [deploy/azure-template.yaml](../deploy/azure-template.yaml)（映像檔、環境變數、掛載）。
 
-- `--host 0.0.0.0` 但沒設 `COACH_LOG_AUTH=azure`：`server.py` 拒絕啟動。
-- 每個請求都要有 Azure 驗證後加上的 `X-MS-CLIENT-PRINCIPAL-NAME`；設定 `COACH_LOG_ALLOWED_USERS` 後只放行名單內的 email。
+## 學生帳號被擋下的兩件事，以及改用的做法
+
+| 原本的做法 | 結果 | 改成 |
+|---|---|---|
+| Microsoft 帳號登入（在學校目錄建立應用程式註冊） | `Insufficient privileges` | **GitHub 登入**：一樣是 Container Apps 內建登入，程式不用改 |
+| 用受控識別從倉庫拉映像檔（要指派 AcrPull 角色） | 角色指派有 ABAC 條件，不符合 | 倉庫的管理帳號；密碼由 Azure 產生，直接存成 Container App 的 secret，沒有顯示過 |
+
+另外：這個訂閱不能建立預算提醒（`Microsoft.Consumption/budgets/write` 被排除），費用要自己到 Portal 的「成本管理」看。
+
+## 安全底線（程式已強制，有測試）
+
+- `--host 0.0.0.0` 時：沒設 `COACH_LOG_AUTH=azure` 或 `COACH_LOG_ALLOWED_USERS` 都拒絕啟動。
+- 每個請求都要有 Azure 登入後加上的 `X-MS-CLIENT-PRINCIPAL-NAME`，而且要在允許名單內（不分大小寫）。**任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關。**
+- 路徑裡有 `.` 或 `..` 的請求一律拒絕（Azure 對免登入路徑不檢查登入，不能讓人從 `/webhook/line/../..` 繞到資料檔）。
+- 免登入的只有 `/api/health`（健康檢查）和 `/webhook/line`（LINE 伺服器，有簽章檢查）。
+- **開 GitHub 登入之前，名單是一串隨機值**：外人就算自己加上標頭也進不來（已實測 401）。
 - 映像檔不含任何個人資料或金鑰（`.dockerignore` 排除 `data/`、`.env.local`、簡報、文件）。
 
-## 步驟（草稿）
+## 你要做的步驟
+
+### 1. 建 GitHub OAuth App（瀏覽器）
+
+<https://github.com/settings/developers> →「New OAuth App」：
+
+| 欄位 | 填 |
+|---|---|
+| Application name | `Coach Log` |
+| Homepage URL | `https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io` |
+| Authorization callback URL | `https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io/.auth/login/github/callback` |
+
+建好後記下 **Client ID**，再按「Generate a new client secret」。secret 只會顯示一次，**不要貼到對話裡**。
+
+### 2. 開啟 GitHub 登入（你的終端機）
 
 ```bash
-# 0. 安裝並登入（學校帳號：指定租用戶，會開瀏覽器走同樣的驗證碼流程）
-brew install azure-cli
-az login --tenant <租用戶 ID>
-az account show -o table          # 確認訂閱
-az group list -o table            # 看能用哪些資源群組（學校帳號常只給指定的群組）
-
-# 1. 變數
-RG=<資源群組>  LOC=japaneast  ENV=coachlog-env  APP=coachlog
-STORAGE=coachlog$RANDOM  SHARE=coachlog-data
-
-# 2. 儲存空間與 Container Apps 環境
-az storage account create -g $RG -n $STORAGE -l $LOC --sku Standard_LRS
-az storage share-rm create -g $RG --storage-account $STORAGE -n $SHARE --quota 5
-az containerapp env create -g $RG -n $ENV -l $LOC
-az containerapp env storage set -g $RG -n $ENV --storage-name coachdata \
-  --azure-file-account-name $STORAGE --azure-file-share-name $SHARE \
-  --azure-file-account-key "$(az storage account keys list -g $RG -n $STORAGE --query '[0].value' -o tsv)" \
-  --access-mode ReadWrite
-
-# 3. 從原始碼建置並部署（雲端建置）
-az containerapp up -g $RG -n $APP --environment $ENV --source . --ingress external --target-port 8130
-
-# 4. 常駐 1 個副本、掛載 Azure Files（掛載需用 YAML：volumes + volumeMounts 指到 /app/data/real）
-az containerapp update -g $RG -n $APP --min-replicas 1 --max-replicas 1
-#    → 匯出 YAML、加上 volume 後 `az containerapp update --yaml app.yaml`
-
-# 5. 金鑰與設定（由本人在自己的終端機執行，金鑰不貼到對話裡）
-az containerapp secret set -g $RG -n $APP --secrets line-token=<…> line-user=<…> claude-key=<…>
-az containerapp update -g $RG -n $APP --set-env-vars \
-  COACH_LOG_AUTH=azure COACH_LOG_ALLOWED_USERS=<你的 email> \
-  LINE_CHANNEL_ACCESS_TOKEN=secretref:line-token LINE_USER_ID=secretref:line-user ANTHROPIC_API_KEY=secretref:claude-key
-
-# 6. 開啟內建登入（Microsoft 帳號），未登入就導向登入頁；健康檢查與 LINE webhook 例外
-#    （Azure Portal → Container App → Authentication，或 az containerapp auth 指令）
-
-# 7. 公開網址：設定 COACH_LOG_PUBLIC_URL=https://<app 網址>（LINE 訊息出現「看詳細」）；LINE webhook 指到 /webhook/line
+scripts/azure_github_login.sh
 ```
 
-## 第一個要驗證的風險：Garmin 會不會擋雲端登入
+依序問：允許登入的 GitHub 帳號（預設 `j3rryho`）、Client ID、Client secret（輸入時不顯示）。
+完成後打開網址會先導到 GitHub；登入後如果看到 401，打開 `/.auth/me` 看 `user_id` 是不是你填的帳號。
 
-部署後第一件事：在線上版同步頁登入 Garmin。
-- 成功 → 繼續第 7 步與第二階段。
-- 被擋（429 或一直要求驗證）→ 改方案：同步留在本機（家裡的網路），只把建好的資料推上雲端顯示；或等登入憑證從本機帶上去（`data/real/.secrets/garmin` 上傳到 Azure Files）再試。
+### 3. 帶上 LINE 設定（你的終端機）
 
-## 費用（以 Azure 官網計價為準）
+```bash
+scripts/azure_secrets.sh
+```
 
-1 個常駐的小容器（0.25 vCPU／0.5 GB）＋ 5 GB Azure Files ＋ Container Registry：每月約數美元到十幾美元。建立前先用 Azure 計價工具確認，並設定預算提醒。
+從 `.env.local` 讀 `LINE_CHANNEL_ACCESS_TOKEN`、`LINE_CHANNEL_SECRET`、`LINE_USER_ID`，存成 Container App 的 secret，只印變數名稱。
+**Claude API 金鑰不在這裡**：到線上同步頁 AI 那格貼上，會先驗證再存（存在 Azure Files 的 `env.local`）。只有一個地方能換金鑰，就不會有舊的蓋掉新的。
+
+### 4. 在線上同步頁登入 Garmin（第一個要驗證的風險）
+
+- 成功 → 按「同步 Garmin」，再勾「自動同步」。
+- 被擋（429 或一直要求驗證）→ 只試一次，不要連續重試。備案：同步留在本機（家裡的網路），只把資料推上雲端顯示；或把本機的登入憑證（`data/real/.secrets/garmin`）上傳到 Azure Files 再試。
+
+### 5.（選擇）把本機的歷史資料帶上去
+
+線上版同步只抓最近 14 天；九月以來的快照要上傳到 `coachlog-data` 才會出現在線上的歷史和趨勢頁。要不要上傳由你決定。
+
+## 更新程式之後怎麼重新部署
+
+```bash
+docker build --platform linux/amd64 -t coachlog26528.azurecr.io/coachlog:v3 .
+az acr login -n coachlog26528
+docker push coachlog26528.azurecr.io/coachlog:v3
+az containerapp update -g GAE26528RG -n coachlog --image coachlog26528.azurecr.io/coachlog:v3
+```
+
+只換映像檔用 `--image`，不會動到環境變數和 secret。
+`deploy/azure-template.yaml` 會**整份取代**容器設定（包括環境變數），套用前要先把步驟 2、3 加上的環境變數補進去。
+
+## 看狀態與記錄
+
+```bash
+az containerapp revision list -g GAE26528RG -n coachlog -o table
+az containerapp logs show -g GAE26528RG -n coachlog --tail 50 --format text
+```
+
+## 費用（以 Azure 官網計價與 Portal 成本管理為準）
+
+| 項目 | 每月約 |
+|---|---|
+| Container Apps：1 個常駐 0.25 vCPU／0.5 GB（大多時間閒置，扣掉每月免費額度） | US$3–14 |
+| Container Registry Basic | US$5 |
+| Azure Files 5 GB＋儲存體 | 不到 US$1 |
+
+合計約 US$8–20。不用時可以把副本數降到 0（`--min-replicas 0`），代價是自動同步會停。
 
 ## 第二階段：多人版
 
 - 每人資料：`data/<使用者>/…`（Azure Files 子資料夾或 Blob），伺服器依登入者切換資料夾。
 - LINE 綁定：使用者在網站拿綁定碼、傳給 LINE bot，webhook 記下 LINE user ID 與帳號的對應。
-- 憑證加密：Key Vault 管理加密金鑰，Garmin 憑證加密後存放。
+- 憑證加密：Key Vault 管理加密金鑰，Garmin 憑證加密後存放（學生角色能否指派 Key Vault 角色要先試）。
 - 自動同步改成依使用者排程；Garmin 頻率限制要分散。
+- 示範資料也搬到 Azure，Vercel 收掉，只留一個網址。

@@ -1040,6 +1040,13 @@ class ContainerMode(unittest.TestCase):
         self.assertTrue(ok("/", {"X-MS-CLIENT-PRINCIPAL-NAME": "J3rryHo"}, public=True, allowed="j3rryho"))
         self.assertFalse(ok("/", {"X-MS-CLIENT-PRINCIPAL-NAME": "j3rryho2"}, public=True, allowed="j3rryho"))
 
+    def test_public_paths_cannot_climb_out_of_an_open_path(self):
+        ok, me = self.server.access_ok, {"X-MS-CLIENT-PRINCIPAL-NAME": "j3rryho"}
+        for path in ("/webhook/line/../../data/real/site.json", "/api/health/%2e%2e/%2E%2E/index.html", "/./api/status"):
+            self.assertFalse(ok(path, me, public=True, allowed="j3rryho"), path)
+            self.assertTrue(ok(path, {}, public=False), path)  # local server: unchanged
+        self.assertTrue(ok("/data/real/site.json", me, public=True, allowed="j3rryho"))
+
     def test_public_host_refuses_to_start_without_azure_sign_in(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("COACH_LOG_AUTH", None)
