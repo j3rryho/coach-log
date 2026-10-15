@@ -6,7 +6,7 @@ Run from the repo root (it reads presentation/images and presentation/qr-*.png):
         presentation/decks/2026-10-15-azure/coachlog-deck06-azure.pptx
 Then the short version, same slides as deck05 plus the Azure lessons slide:
     python3 presentation/decks/tools/make_deck05.py <deck06> <short> 256,271,275,276,277,279,278,272,273,274,270
-Numbers on the slides (tests, line counts) are as of 10/15 11:30; update them here and rebuild.
+Numbers on the slides (tests, line counts) are as of 10/15 12:30; update them here and rebuild.
 """
 import re, sys, zipfile
 src, dst = sys.argv[1], sys.argv[2]
@@ -34,8 +34,10 @@ for old, new in [('登入在後端；不存密碼，只存加密憑證', '登入
                  ('網頁登入、網站內呼叫 LLM API、每人資料分開。', 'GitHub 登入、每 15 分鐘自動同步。')]:
     sub('ppt/slides/slide5.xml', old, new)
 sub('ppt/slides/slide6.xml', 'Claude Code 撰寫', 'Claude API 撰寫')
-sub('ppt/slides/slide13.xml', '17 項 unittest 通過（標準函式庫）', '126 項 unittest 通過（標準函式庫）')
-for old, new in [('10/15 前要做', '10/15 新增（已完成）'),
+sub('ppt/slides/slide5.xml', '跑步、運動紀錄、Coach 課表', '跑步、Coach 課表、賽事、HRV')
+sub('ppt/slides/slide13.xml', '17 項 unittest 通過（標準函式庫）', '130 項 unittest 通過（標準函式庫）')
+for old, new in [('AI 解說 3 份：含 10/8 Tempo 課前解說', 'AI 解說 5 份：課前與練後'),
+                 ('10/15 前要做', '10/15 新增（已完成）'),
                  ('網頁登入：各自連結 Garmin／InBody', 'Garmin 網頁登入＋自動同步'),
                  ('網站內呼叫 LLM API 產生解說', '網站內呼叫 Claude API 寫解說'),
                  ('每人資料分開、可刪除', '執行分數，跑完傳 LINE'),
@@ -78,7 +80,7 @@ files['ppt/slides/slide16.xml'] = table_slide('Day 2：老師 10/8 的回饋，�
     ['溫濕度、風速、風向', '每次跑步附氣溫、濕度、露點、風向風速；露點分級規則已刪除', '活動頁、LINE'],
     ['分數＋推播', '執行分數；同步到新的跑步就自動傳 LINE（手機、手錶已實測）', '首頁、LINE'],
     ['可讀性', '首頁一張分數卡：分數、一句總結、三個數字；時間軸標出偏離與沒跑到', '首頁、活動頁'],
-    ['長期維護', '規則參數集中在 rules.json；同步保留原始回應，可重新轉換；126 項測試', '來源與限制頁'],
+    ['長期維護', '規則參數集中在 rules.json；同步保留原始回應，可重新轉換；130 項測試', '來源與限制頁'],
 ])
 files['ppt/slides/slide17.xml'] = table_slide('執行分數：本站規則 vs Garmin 自己的分數', [
     ['跑步', '本站（rules.json v2）', 'Garmin Execution Score'],
@@ -94,7 +96,7 @@ files['ppt/slides/slide18.xml'] = table_slide('專題變化的原因（範圍）
     ['主軸', '課前看懂課表＋課後逐段對照', '轉向「跑完一眼看懂」：分數＋推播（老師回饋）'],
     ['天氣', '露點分級規則提醒', '刪掉分級，只呈現溫濕度、露點、風向風速'],
     ['登入 Garmin', 'Garmin、InBody 都在網頁登入', '先做 Garmin（主要資料來源）；InBody 延後'],
-    ['資料擷取', 'Claude Code＋MCP 手動擷取', '網頁同步按鈕＋每 15 分鐘自動同步'],
+    ['資料擷取', 'Claude Code＋MCP 手動擷取', '網頁同步：每 15 分鐘自動；賽事、HRV 也自動抓'],
     ['AI', 'Claude Code 在本機產生解說', '網站內按鈕呼叫 Claude API，數字由程式核對'],
     ['部署', '先本機，雲端視隱私再決定', 'Azure Container Apps，只開放本人；資料在 Azure Files'],
     ['網站登入', '（沒有規劃）', 'GitHub 登入：學生帳號不能建立學校的 Microsoft 登入'],
@@ -107,6 +109,7 @@ files['ppt/slides/slide19.xml'] = table_slide('下一步：多人版（第二階
     ['同步排程', '依使用者錯開同步時間', '避開 Garmin 頻率限制（10/15 已遇到 429）'],
     ['登入方式', 'GitHub；或請學校建立 Microsoft 登入', '學生角色不能建立應用程式註冊'],
     ['只留一個網址', '示範資料也搬上 Azure', '收掉 Vercel 示範版'],
+    ['InBody 網頁登入', '像 Garmin 一樣在網頁登入', '現在線上的 InBody 是從本機上傳的'],
 ])
 files['ppt/slides/slide20.xml'] = table_slide('解決方案：用了哪些技術', [
     ['功能', '技術', '說明'],
@@ -114,28 +117,29 @@ files['ppt/slides/slide20.xml'] = table_slide('解決方案：用了哪些技術
     ['伺服器', 'Python 標準函式庫 http.server', '登入、同步、LINE、AI 都是網頁按鈕；本機雲端同一份程式'],
     ['雲端部署', 'Docker → Azure Container Registry → Container Apps', '常駐 1 個容器；資料在 Azure Files 不遺失'],
     ['網站登入', 'Container Apps 內建驗證（GitHub）＋允許名單', '只有本人進得來；比對 GitHub 帳號名稱'],
-    ['讀 Garmin 資料', 'python-garminconnect＋fitparse', '只讀：活動、天氣、FIT 檔、Coach 課表'],
+    ['讀 Garmin 資料', 'python-garminconnect＋fitparse（只讀）', '活動、天氣、FIT、課表、賽事、HRV'],
     ['資料管線與分數', 'build.py（標準函式庫）＋rules.json', '快照＋sha256；分數規則集中在一個檔案'],
     ['推播與 AI', 'LINE Messaging API；Claude API（Sonnet 5.5）', '分數傳到手機、手錶；AI 只用算好的數字'],
 ])
 files['ppt/slides/slide23.xml'] = table_slide('Code Review：程式怎麼分工', [
     ['檔案', '做什麼', '看點'],
     ['build.py（1,594 行）＋rules.json', '快照 → 核對 → 計算分數 → site.json', '標準函式庫；規則參數都在 rules.json'],
-    ['sync.py（656 行）', 'Garmin 登入、同步、格式轉換', '只讀；原始回應另存，經緯度先刪'],
-    ['server.py（534 行）', '網頁按鈕的 API、自動同步、登入守門', '沒有允許名單就不啟動；比對 GitHub 帳號'],
+    ['sync.py（914 行）', 'Garmin 登入、同步、歷史回補', '只讀；原始回應另存，經緯度先刪'],
+    ['server.py（570 行）', '網頁按鈕的 API、自動同步、登入守門', '無允許名單不啟動；比對 GitHub 帳號'],
     ['ai.py（445 行）', 'Claude API 解說與數字核對', 'AI 寫出不在清單上的數字就不發布'],
-    ['site/js（3,514 行）', '網頁畫面（沒有用框架）', '桌面、手機、深色模式都檢查過'],
+    ['site/js（3,560 行）', '網頁畫面（沒有用框架）', '桌面、手機、深色模式都檢查過'],
     ['Dockerfile＋deploy／scripts', '容器映像檔與 Azure 設定', '映像檔不含資料與金鑰；金鑰用腳本帶上'],
-    ['tests（126 項）', '建置、分數、同步、LINE、AI、容器守門', '不連網，外部服務用替身測'],
+    ['tests（130 項）', '建置、分數、同步、LINE、AI、容器守門', '不連網，外部服務用替身測'],
 ])
 files['ppt/slides/slide24.xml'] = table_slide('Azure 上線：踩過的坑與解法', [
     ['問題', '原因', '解法'],
     ['學校帳號不能做 Microsoft 登入', '學生角色不能建立應用程式註冊', 'GitHub 登入（一樣是 Azure 內建驗證）'],
     ['GitHub 登入後還是 401', 'Azure 給的名稱欄位是空的；顯示名稱誰都能改', '只比對 GitHub 帳號（login）＋允許名單'],
-    ['網頁卡在「載入中…」', 'HTTP/1.0 每次斷線；經過登入層約 1/3 請求回 500', 'HTTP/1.1 保持連線：20 個同時請求全成功'],
+    ['網頁卡在「載入中…」', 'HTTP/1.0 每次斷線；經過登入層約 1/3 請求回 500', 'HTTP/1.1 保持連線：20 個並發全成功'],
     ['不能用受控識別拉映像檔', '角色指派有條件限制（ABAC）', '用倉庫管理帳號，密碼直接存成 secret'],
-    ['Garmin 會不會擋雲端登入', '前兩種登入方式回 429', '第三種成功；之後只用憑證，不必再輸密碼'],
+    ['Garmin 會不會擋雲端登入', '前兩種登入方式回 429', '第三種成功；之後只用憑證，免輸密碼'],
     ['第一次同步一次傳 6 則 LINE', '兩週內的跑步都算「新的」', '只通知 24 小時內跑完的跑步'],
+    ['線上版一開始沒有歷史', '同步只抓 14 天，趨勢沒得比', '本機歷史驗證後上傳；加「抓完整歷史」'],
 ])
 
 # ── wiring: the new slides use slide 11's layout; 279 (lessons) goes between the flow and Code Review ──
@@ -264,7 +268,7 @@ files['ppt/slides/slide21.xml'] = drawn_slide('部署方式：系統怎麼跑起
     _box(480, 590, 300, 190, '54514C', [('Container Registry', 1300, True, W_), ('映像檔（Docker）', 1150, False, M_), ('不含資料與金鑰', 1150, False, M_)]),
     _box(900, 590, 340, 190, 'F1EFE9', [('Azure Files（掛在容器）', 1300, True, DARK), ('快照、Garmin 登入憑證', 1100, False, SOFT), ('Claude 金鑰（env.local）', 1100, False, SOFT), ('LINE 金鑰另存 secret', 1100, False, SOFT)]),
     _box(70, 590, 260, 190, 'F1EFE9', [('你的筆電（開發）', 1300, True, DARK), ('Docker 建置映像檔', 1100, False, SOFT), ('az CLI 部署、跑測試', 1100, False, SOFT), ('本機版也照樣能跑', 1100, False, SOFT)]),
-    _box(1370, 215, 560, 150, '54514C', [('Garmin Connect（雲端）', 1500, True, W_), ('活動・天氣・FIT・Coach 課表，只讀', 1150, False, M_)]),
+    _box(1370, 215, 560, 150, '54514C', [('Garmin Connect（雲端）', 1500, True, W_), ('活動・FIT・課表・賽事・HRV，只讀', 1150, False, M_)]),
     _box(1370, 395, 560, 150, '4A3AA7', [('Claude API（Sonnet 5.5）', 1500, True, W_), ('課前與練後解說；數字由程式核對', 1150, False, 'DCD8F3')]),
     _box(1370, 575, 560, 150, '2E8B57', [('LINE Messaging API', 1500, True, W_), ('Flex 訊息：分數＋一句總結＋看詳細', 1150, False, L_)]),
     _box(1370, 790, 560, 120, '1C2B26', [('手機 LINE → Garmin 手錶', 1500, True, W_), ('跑完收到通知，再點進網站看詳細', 1150, False, M_)]),
@@ -306,12 +310,12 @@ flow += _box(1030, 560, 880, 270, 'F1EFE9', [
     ('自動解說只寫今明兩天的課前解說、24 小時內的新跑步', 1200, False, SOFT),
     ('分數、總結、LINE 通知都是程式做的，不需要 AI', 1200, False, SOFT),
     ('AI 只拿到程式算好的數字，核對後才發布（Sonnet 5.5）', 1200, False, SOFT)])
-flow += _box(90, 865, 1820, 90, None, [('Garmin 不會主動通知第三方網站，所以伺服器要定時同步；容器常駐 1 個副本，才能每 15 分鐘檢查一次。', 1200, False, SOFT)])
+flow += _box(90, 865, 1820, 90, None, [('Garmin 不會主動通知第三方網站，所以伺服器要定時同步：活動與課表每 15 分鐘、賽事每天、HRV 每 6 小時；容器常駐 1 個副本。', 1200, False, SOFT)])
 files['ppt/slides/slide22.xml'] = drawn_slide('跑完之後：從手錶到 LINE 通知', flow)
 
 x19 = files['ppt/slides/slide19.xml'].decode()
 i19 = x19.rindex('</p:spTree>')
-note = _text(950, 548640, 5500000, W - 2 * 548640, 600000, [
+note = _text(950, 548640, 5650000, W - 2 * 548640, 600000, [
     ('同一套程式、兩種跑法：本機版（給會架環境的人，資料不離開自己的電腦）；Azure 線上版（10/15 上線，目前只開放本人）。', 1400, True, 'tx1')], 'l')
 files['ppt/slides/slide19.xml'] = (x19[:i19] + note + x19[i19:]).encode()
 
