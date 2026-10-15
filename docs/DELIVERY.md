@@ -25,10 +25,10 @@
 
 | 項目 | 位置 | 狀態 |
 |---|---|---|
-| 可編輯 PowerPoint（12 頁，16:9） | `presentation/2026-10-08-project-demo.pptx`（gitignored） | 完成；PowerPoint 開檔並匯出 PDF，12 頁逐頁目視檢查（修正孤字斷行、截圖裁切） |
-| 舊版（10/6 早上） | `presentation/archive/`（pptx、講稿、15 張截圖；gitignored）、`~/Documents/Vibe-Coding/_backups/coach-log-ignored-2026-10-06.tar.gz` | 已保存 |
+| 可編輯 PowerPoint（12 頁，16:9） | `presentation/decks/2026-10-08-day1/2026-10-08-project-demo.pptx`（gitignored；10/15 從 `presentation/` 搬來） | 完成；PowerPoint 開檔並匯出 PDF，12 頁逐頁目視檢查（修正孤字斷行、截圖裁切） |
+| 舊版（10/6 早上） | `presentation/decks/2026-10-06-v1/`（原 `presentation/archive/`；pptx、講稿、15 張截圖；gitignored）、`~/Documents/Vibe-Coding/_backups/coach-log-ignored-2026-10-06.tar.gz` | 已保存 |
 | 講稿 | `presentation/speaker-notes.md`（由 build_deck.js 產生，含逐頁要點與現場展示順序；逐頁口述約 10 分鐘，現場展示時第 7–9 頁改切網站） | 完成 |
-| PDF 備援 | `presentation/2026-10-08-project-demo.pdf`（gitignored；PowerPoint 匯出） | 完成 |
+| PDF 備援 | `presentation/decks/2026-10-08-day1/2026-10-08-project-demo.pdf`（gitignored；PowerPoint 匯出） | 完成 |
 | HTML 版（19 頁） | `presentation/coach-log-slides.html` | 10/6 深夜加入第 16 頁「長期趨勢」；其餘頁仍是 10/6 早上的內容（例如測試數寫 17、沒有課前解說頁） |
 | 產生方式 | 網站在 :8123 執行時：`node presentation/capture.mjs` → `cd presentation && node build_deck.js` | 17 張截圖擷取於 10/6 中午 |
 | 未驗證 | pptx 技能的 `validate.py`（本機 Python 沒有 lxml，未安裝新套件）；Windows 字型 | — |

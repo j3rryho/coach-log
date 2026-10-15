@@ -1,6 +1,6 @@
 # Day 2 逐字稿（10/15，7 分鐘含 setup 與現場操作）
 
-搭配精簡版 `coachlog-deck05-day2-short.pptx`（10 頁，只講 Day 2 做了什麼和老師回饋）；完整版 `coachlog-deck04-day2.pptx`（22 頁）留著回答問題。順序照老師的 Demo Day 要求：**1 Demo → 2 Solution → 3 技術細節 → 4 特別值得講 → 5 專題變化的原因**。操作細節與備案見 [day2-demo-runsheet.md](day2-demo-runsheet.md)。
+搭配精簡版 `coachlog-deck05-day2-short.pptx`（10 頁，只講 Day 2 做了什麼和老師回饋）；完整版 `coachlog-deck04-day2.pptx`（23 頁）留著回答問題。兩份都在 `presentation/decks/2026-10-15-day2/`。順序照老師的 Demo Day 要求：**1 Demo → 2 Solution → 3 技術細節 → 4 特別值得講 → 5 專題變化的原因**。操作細節與備案見 [day2-demo-runsheet.md](day2-demo-runsheet.md)。
 
 **計時方式**：口說以每秒約 4.5 個中文字估算（英文詞一個算 1.5 字）；操作時間另外估。口說合計約 200 秒，加上操作約 100 秒，排到 6:42，留約 18 秒緩衝給切換投影片和意外。講得比較慢（每秒 3.5 字）會剛好用完緩衝；超時就跳到最後一頁講結語。
 

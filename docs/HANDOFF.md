@@ -25,7 +25,7 @@
 | 情境提醒 7 條（ID／版本／來源／限制／停用原因） | 完成 | 移植 training-advisor 的設計；不搬處方類規則 |
 | `derived` 算式改用白名單解析（`safecalc.py`），不再 `eval` | 完成 | |
 | 網站：課表頁、首頁提醒、活動頁配對、來源與限制頁 | 完成 | 桌面＋375 px、鍵盤（分頁方向鍵）、空資料、載入失敗都在瀏覽器檢查 |
-| 簡報更新（pptx 12 頁＋講稿＋PDF） | 完成 | 舊版在 `presentation/archive/`；PowerPoint 匯出 PDF 逐頁檢查；pptx `validate.py` 未執行（無 lxml） |
+| 簡報更新（pptx 12 頁＋講稿＋PDF） | 完成 | 舊版在 `presentation/decks/2026-10-06-v1/`（原 `presentation/archive/`）；PowerPoint 匯出 PDF 逐頁檢查；pptx `validate.py` 未執行（無 lxml） |
 | 趨勢頁＋全部歷史活動＋HRV | 完成（10/6 晚上） | 1,481 筆活動（2024-11-13 起）、HRV 90 天；HRV 只並排呈現，不算相關 |
 | 身體組成頁圖形化（InBody 標準範圍、組成、誤差帶、時段） | 完成（10/6 深夜） | 標準範圍來自 get_scan，非醫療判斷 |
 | 目標賽事等速通過時間（首頁賽事卡，可展開） | 完成（10/6 16:30） | `races[].even_splits` 選用欄位，schema 仍是 3；簡報沒有更動 |
@@ -34,9 +34,10 @@
 | **10/15：自動化** | 完成 | 同步頁「自動同步」（每 15 分鐘，伺服器開著才跑；失敗也要等滿 15 分鐘才重試）、「AI 自動解說」（同步後替今天／明天的課寫課前解說、替新跑步寫練後解說；已有的不重寫）。兩者預設關閉，狀態存在 `data/real/.secrets/server_state.json` |
 | **10/15：金鑰與 AI** | 完成 | 同步頁可檢查 Claude 金鑰（`models.list`，不花額度）或貼上新金鑰（驗證通過才寫入 `.env.local`，`envfile.py`）；課表頁「產生課前 AI 解說」（`ai.generate_pre`，依據綁定 Coach 快照路徑；跑步後產生標成回溯）；AI 預設 `claude-sonnet-5-5`（`COACH_LOG_AI_MODEL` 可改）。已用真實金鑰產生過 10/15 Sprint 課前解說 |
 | **10/15：易讀性** | 完成 | 首頁「今天的課」一句白話課表＋計畫時間軸；活動頁只留一個「AI 解說」區塊、順序改成分數 → AI → 細節；趨勢、身體組成頁頂部「重點」卡（`trend_highlights`、`body_highlights`）；週課表改成週一到週日（過去的日子用 FIT 內嵌課表）；深色模式熱度圖月份、整頁焦點框 |
-| **10/15：Day 2 簡報** | 完成 | 精簡版 `coachlog-deck05-day2-short.pptx`（9 頁，逐字稿用這份）、完整版 `coachlog-deck04-day2.pptx`（22 頁）；兩份都在根目錄、gitignored，由 scratchpad 的 `make_deck04.py`／`make_deck05.py` 從 deck03 產生 |
+| **10/15：Day 2 簡報** | 完成 | 精簡版 `coachlog-deck05-day2-short.pptx`（10 頁，逐字稿用這份）、完整版 `coachlog-deck04-day2.pptx`（23 頁）；在 `presentation/decks/2026-10-15-day2/`、gitignored，由 `presentation/decks/tools/make_deck04.py`／`make_deck05.py` 從 deck03 產生 |
+| **10/15：Azure 版簡報** | 完成 | `presentation/decks/2026-10-15-azure/`：完整版 `coachlog-deck06-azure.pptx`（24 頁）、精簡版 `-short`（11 頁），技術棧／部署／流程／Code Review／架構／範圍／下一步改成 Azure 版，加一頁「踩過的坑」；`tools/make_deck06.py` 產生。所有簡報的索引：`presentation/decks/README.md` |
 | **10/14：執行分數 v2**（`rules.json`） | 完成 | 沒跑到的時間算 0、不完美最高 99；同時顯示 Garmin 的分數。10/8 Tempo 38%（Garmin 19%） |
-| **Day 2（10/15）展示材料** | 完成 | `presentation/day2-demo-runsheet.md`、`script-day2-7min.md`、根目錄 `coachlog-deck04-day2.pptx`／`.pdf`（17 頁，gitignored） |
+| **Day 2（10/15）展示材料** | 完成 | `presentation/day2-demo-runsheet.md`、`script-day2-7min.md`、`presentation/decks/2026-10-15-day2/`（gitignored） |
 | 部署 | 受阻（需使用者決定） | 涉及對外公開與健康資料；不可自行部署 |
 
 ## 啟動與測試

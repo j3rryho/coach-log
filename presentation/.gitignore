@@ -3,5 +3,7 @@ images/
 *.pptx
 node_modules/
 *.pdf
-# previous deck, notes and screenshots (contain real data)
-archive/
+# every deck, PDF, old notes and screenshots (they contain real data); only the index and the generators are tracked
+decks/*
+!decks/README.md
+!decks/tools/

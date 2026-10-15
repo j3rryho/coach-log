@@ -14,6 +14,8 @@
 | 首頁白話課表＋計畫時間軸；趨勢、身體組成「重點」卡 | `site/js/views/common.js`、`home.js`、`build.py`（`trend_highlights`、`body_highlights`） | 老師回饋：易讀性 | `Highlights`、`WeekView` 測試；瀏覽器桌面／375 px／深色 |
 | Azure 第一階段：容器上線（登入前一律 401） | `Dockerfile`、`deploy/azure-template.yaml`、`scripts/azure_github_login.sh`、`scripts/azure_secrets.sh`、`docs/AZURE.md` | 線上版要做到本機版能做的事；學生帳號不能建 Microsoft 登入，改 GitHub 登入；金鑰由使用者自己的終端機設定，不經過對話 | Azure 實測：健康檢查 200、未登入 401、偽造本人標頭 401、`..` 繞路 401；腳本用假的 `az` 測過只印名稱 |
 | 容器模式必須有允許名單；拒絕含 `.`／`..` 的路徑 | `server.py`（`access_ok`、`allowed_names`） | 任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關；免登入路徑不能被拿來繞到資料檔 | `ContainerMode` 測試（122 項全過） |
+| 簡報整理到 `presentation/decks/`（依場次分資料夾）＋索引；產生簡報的腳本進 git | `presentation/decks/README.md`、`presentation/decks/tools/`、`presentation/.gitignore` | 簡報原本散在根目錄、`presentation/`、`presentation/archive/`；腳本原本只在暫存資料夾 | `git status` 只看得到 README 與腳本 |
+| Azure 版簡報 deck06（完整 24 頁、精簡 11 頁） | `presentation/decks/tools/make_deck06.py` | 技術棧、部署圖、流程、Code Review、架構、範圍、下一步改成 Azure；新增「踩過的坑」 | PowerPoint 開檔匯出 PDF、改過的頁逐頁看圖 |
 | 只通知 24 小時內的新跑步 | `server.py`（`recent_runs`、`run_sync`）、`site/js/views/sync.js` | 線上版第一次同步把兩週的跑步都當新的，一次傳了 6 則 LINE；多人版每個新使用者都會遇到。AI 自動解說同規則，免得第一次就替舊跑步花錢 | `FreshRunsOnly` 測試 |
 | 線上版的說明文字改說 Azure | `server.py`（`/api/status` 的 `hosted`）、`site/js/views/sync.js`、`home.js`、`trends.js`、`sources.js`、`plan.js`、`activity.js`、`build.py` | 原本寫「這台電腦」「127.0.0.1」「重新執行 build.py」，線上版不對；登入成功後「登入中…」不會消失 | 本機容器＋登入代理，瀏覽器讀過同步頁全文 |
 | 伺服器改 HTTP/1.1 保持連線、等待佇列 64 | `server.py`（`Handler.protocol_version`、`Server`） | 線上版卡在載入中：經過 Azure 登入層時，同時載入的模組約三分之一回 500 | 新測試（同一連線連續請求、POST 回 `Connection: close`）；Azure 上同時 20／50 個請求全部 200（修改前每輪 5–8 個 500） |
