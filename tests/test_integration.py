@@ -1120,6 +1120,73 @@ class RacesAndHrv(unittest.TestCase):
         self.assertTrue({20240, 20250, 20260} <= {a["id"] for a in site["activities"]})
 
 
+def _fit(**session):
+    return {"messages": [{"type": "session", "fields": [{"name": k, "value": v} for k, v in session.items()]}]}
+
+
+ZONE_SETTINGS = [
+    {"sport": "DEFAULT", "trainingMethod": "HR_MAX", "maxHeartRateUsed": 190, "zone1Floor": 95, "zone2Floor": 114,
+     "zone3Floor": 133, "zone4Floor": 152, "zone5Floor": 171},
+    {"sport": "RUNNING", "trainingMethod": "LACTATE_THRESHOLD", "maxHeartRateUsed": 178, "restingHeartRateUsed": 48,
+     "lactateThresholdHeartRateUsed": 157, "zone1Floor": 111, "zone2Floor": 123, "zone3Floor": 138, "zone4Floor": 151, "zone5Floor": 165},
+]
+
+
+class Glossary(unittest.TestCase):
+    """The 名詞 page's numbers: running dynamics in Garmin's display units, and the runner's own zones."""
+
+    def test_running_dynamics_in_the_units_garmin_shows(self):
+        d = build.run_dynamics(_fit(avg_running_cadence=88, avg_fractional_cadence=0.296875, avg_step_length=936.3,
+                                    avg_stance_time=256.0, avg_vertical_oscillation=81.1, avg_vertical_ratio=8.67,
+                                    avg_power=269, avg_stance_time_balance=None, enhanced_avg_speed=2.77))
+        self.assertEqual(d, {"cadence_spm": 176.6, "stride_m": 0.94, "gct_ms": 256.0, "gct_balance_pct": None,
+                             "vo_cm": 8.1, "vr_pct": 8.7, "power_w": 269, "speed_mps": 2.77})
+        self.assertAlmostEqual(d["cadence_spm"] * d["stride_m"] / 60, d["speed_mps"], delta=0.02)  # speed = cadence × stride
+        self.assertIsNone(build.run_dynamics(_fit(avg_heart_rate=139, enhanced_avg_speed=2.77)))  # no strap: nothing, not zeros
+        self.assertIsNone(build.run_dynamics({"messages": []}))
+
+    def test_zones_from_the_running_profile_else_from_a_run(self):
+        with TempDemo() as d:
+            folder = d.dir / "raw" / "2026-10-08-sync"
+            folder.mkdir()
+            self.assertIsNone(d.build()["hr_zones"])  # the demo has neither
+            sys.path.insert(0, str(ROOT / "scripts"))
+            import add_snapshot
+            path = folder / "get_activity_hr_in_timezones.1.json"
+            path.write_text(json.dumps([{"zoneNumber": i + 1, "zoneLowBoundary": b} for i, b in enumerate((100, 120, 140, 150, 160))]))
+            add_snapshot.add(path, "get_activity_hr_in_timezones", {"activity_id": 1}, "2026-10-08T07:00+08:00", "synthetic", "test", None)
+            z = d.build()["hr_zones"]
+            self.assertEqual((z["basis"], z["zones"][0], z["zones"][4]), ("activity", {"zone": 1, "low": 100, "high": 119}, {"zone": 5, "low": 160, "high": None}))
+            path = folder / "get_heart_rate_zones.json"
+            path.write_text(json.dumps(ZONE_SETTINGS))
+            add_snapshot.add(path, "get_heart_rate_zones", {}, "2026-10-08T07:01+08:00", "synthetic", "test", None)
+            z = d.build()["hr_zones"]
+        self.assertEqual((z["basis"], z["sport"], z["method_label"], z["lthr"], z["max_hr"]), ("settings", "RUNNING", "%LTHR", 157, 178))
+        self.assertEqual(z["zones"][1], {"zone": 2, "low": 123, "high": 137})
+        self.assertEqual(z["zones"][4], {"zone": 5, "low": 165, "high": 178})
+
+    def test_zone_settings_once_a_day_and_read_only(self):
+        class Client:
+            calls = 0
+
+            def get_heart_rate_zones(self):
+                Client.calls += 1
+                return ZONE_SETTINGS
+
+        with TempDemo() as d:
+            folder = d.dir / "raw" / "2026-10-08-sync"
+            folder.mkdir()
+            now = dt.datetime(2026, 10, 8, 8, 0, tzinfo=sync.TZ)
+            first = sync.sync_hr_zones(Client(), d.dir, folder, now, sync.stamp(now), "0800", log=QUIET)
+            later = now + dt.timedelta(hours=3)
+            self.assertEqual(sync.sync_hr_zones(Client(), d.dir, folder, later, sync.stamp(later), "1100", log=QUIET)["status"], "not_due")
+            tomorrow = now + dt.timedelta(days=1)
+            again = sync.sync_hr_zones(Client(), d.dir, folder, tomorrow, sync.stamp(tomorrow), "0800", log=QUIET)
+            site = d.build(as_of="2026-10-09T09:00+08:00")
+        self.assertEqual((first["status"], again["status"], Client.calls), ("saved", "unchanged", 2))
+        self.assertEqual(site["hr_zones"]["method"], "LACTATE_THRESHOLD")
+
+
 class FreshRunsOnly(unittest.TestCase):
     """A first sync finds two weeks of "new" runs; only the ones that just finished get a LINE message."""
 

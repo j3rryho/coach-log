@@ -4,6 +4,7 @@ import { renderHome } from './views/home.js';
 import { renderActivity } from './views/activity.js';
 import { renderPlanDay } from './views/plan.js';
 import { renderSources } from './views/sources.js';
+import { renderGlossary } from './views/glossary.js';
 import { renderBody } from './views/body.js';
 import { renderTrends } from './views/trends.js';
 import { renderSync } from './views/sync.js';
@@ -70,6 +71,7 @@ const ROUTES = {
   plan: ['home', (ctx, date, snapshotId) => renderPlanDay(ctx, date, snapshotId)],
   trends: ['trends', (ctx) => renderTrends(ctx)],
   body: ['body', (ctx) => renderBody(ctx)],
+  glossary: ['glossary', (ctx, key) => renderGlossary(ctx, key)],
   sources: ['sources', (ctx) => renderSources(ctx)],
   sync: ['sync', (ctx) => renderSync(ctx)],
 };

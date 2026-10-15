@@ -14,6 +14,8 @@
 | 首頁白話課表＋計畫時間軸；趨勢、身體組成「重點」卡 | `site/js/views/common.js`、`home.js`、`build.py`（`trend_highlights`、`body_highlights`） | 老師回饋：易讀性 | `Highlights`、`WeekView` 測試；瀏覽器桌面／375 px／深色 |
 | Azure 第一階段：容器上線（登入前一律 401） | `Dockerfile`、`deploy/azure-template.yaml`、`scripts/azure_github_login.sh`、`scripts/azure_secrets.sh`、`docs/AZURE.md` | 線上版要做到本機版能做的事；學生帳號不能建 Microsoft 登入，改 GitHub 登入；金鑰由使用者自己的終端機設定，不經過對話 | Azure 實測：健康檢查 200、未登入 401、偽造本人標頭 401、`..` 繞路 401；腳本用假的 `az` 測過只印名稱 |
 | 容器模式必須有允許名單；拒絕含 `.`／`..` 的路徑 | `server.py`（`access_ok`、`allowed_names`） | 任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關；免登入路徑不能被拿來繞到資料檔 | `ContainerMode` 測試（122 項全過） |
+| 「名詞」頁：課表類型、心率區間、跑步動態、訓練效果的白話解釋（附手錶英文原名） | `site/js/views/glossary.js`、`site/styles.css`、`site/index.html`、`site/js/app.js` | 跑者常搞不懂 Base／Sprint／LSD、Z1–Z5 怎麼算、觸地時間與步幅；色條與分級照 Forerunner 955 手冊，標出「你這次」的位置 | 瀏覽器：桌面、375 px、深色、示範資料；沒有錯誤 |
+| 活動頁「跑步動態」卡；同步每天讀心率區間設定 | `build.py`（`run_dynamics`、`normalize_hr_zones`）、`sync.py`（`sync_hr_zones`）、`site/js/views/activity.js` | FIT 的 session 已有步頻、步幅、觸地、垂直振幅、垂直比、功率；心率區間要用跑者自己的 | `Glossary` 測試；133 項全過 |
 | 網站同步自己抓目標賽事（每天）與夜間 HRV（每 6 小時）；同步頁「抓完整歷史」 | `sync.py`（`sync_races`、`sync_hrv`、`backfill`，轉換器移植自 garmin_mcp，MIT）、`server.py`（`/api/sync/history`、`run_backfill`）、`site/js/views/sync.js` | 線上版的目標賽事、HRV、去年同期比較原本只靠本機 MCP；多人版每個新帳號都需要 | `RacesAndHrv` 測試（含節流與跳過已存年份）；130 項全過 |
 | 本機歷史資料上傳到 Azure Files | （資料，不在 git） | 線上版的趨勢、身體組成、目標賽事要和本機一樣 | 先合併再在本機建置驗證；上傳後重啟、重新建置成功 |
 | 簡報整理到 `presentation/decks/`（依場次分資料夾）＋索引；產生簡報的腳本進 git | `presentation/decks/README.md`、`presentation/decks/tools/`、`presentation/.gitignore` | 簡報原本散在根目錄、`presentation/`、`presentation/archive/`；腳本原本只在暫存資料夾 | `git status` 只看得到 README 與腳本 |

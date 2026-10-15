@@ -6,6 +6,7 @@ import { lapChart } from './chart.js';
 import { scoreTimeline } from './score.js';
 import { aiButtons } from './ai-actions.js';
 import { weatherText } from './common.js';
+import { DYNAMICS, gauge } from './glossary.js';
 
 const STEP_NAME = {
   warmup: '熱身',
@@ -41,6 +42,7 @@ export function renderActivity(ctx, id) {
       insight || analysis?.workout ? layerLegend(['raw', 'calc', 'ai', 'personal']) : null,
       planVsActual(ctx, a, detail),
       analysis?.laps?.length ? lapsBlock(ctx, detail, insight) : null,
+      detail.dynamics ? dynamicsBlock(detail.dynamics) : null,
       insight ? coachBlock(ctx, insight) : null,
       pairingBlock(ctx, a),
       sourceNote(ctx, [a.src, detail.summary?.src, detail.weather?.src].filter(Boolean)),
@@ -52,6 +54,18 @@ export function renderActivity(ctx, id) {
         )
     ),
   };
+}
+
+/** Running dynamics of this run, each with Garmin's colour gauge and a link to what it means. */
+function dynamicsBlock(dyn) {
+  const shown = DYNAMICS.filter((m) => m.field && dyn[m.field] != null);
+  return taggedSection('跑步動態（Running Dynamics）', ['raw'],
+    h('div', { class: 'dyn-grid' }, shown.map((m) => h('div', { class: 'card dyn' },
+      h('div', { class: 'dyn-head' }, h('b', {}, m.zh), h('small', {}, m.en),
+        h('a', { class: 'dyn-help', href: `#/glossary/${m.key}`, 'aria-label': `${m.zh}是什麼` }, '這是什麼？')),
+      h('div', { class: 'dyn-value' }, Number(dyn[m.field]).toFixed(m.digits), h('small', {}, ` ${m.unit}`)),
+      m.gauge ? gauge(m.gauge, dyn[m.field], '這次') : null))),
+    h('p', { class: 'note' }, '色條是 Garmin 手冊裡和其他跑者比的分級，不是目標；輕鬆跑的步頻、觸地時間本來就和快跑不同。'));
 }
 
 function back() {
@@ -72,7 +86,7 @@ function header(a, detail) {
       h('span', {}, `${dayLabel(a.date)} ${timeOfDay(a.start_local)}`),
       a.race && h('span', { class: 'pill warn' }, '比賽'),
       !a.type_known && h('span', { class: 'pill warn' }, `類型未知（Garmin：${a.type}）；不推定為跑步或輕鬆跑`),
-      s?.training_effect_label && h('span', { class: 'pill' }, `${garminLabel(s.training_effect_label)} ${s.training_effect.toFixed(1)}`),
+      s?.training_effect_label && h('a', { class: 'pill', href: '#/glossary/benefit', title: '主要效益（Primary Benefit）與有氧訓練效果：看名詞解釋' }, `${garminLabel(s.training_effect_label)} ${s.training_effect.toFixed(1)}`),
       s?.training_load && h('span', {}, `訓練負荷（Training Load）${Math.round(s.training_load)}`),
       s?.rpe && h('span', { style: 'display:inline-flex;gap:6px;align-items:center' }, layer('personal'), `自覺強度（RPE）${s.rpe}/10`),
       w && h('span', {}, weatherText(w))

@@ -1,4 +1,4 @@
-"""Pull new Garmin data (activities, the Garmin Coach plan, races, nightly HRV) into data/real/raw/<YYYY-MM-DD>-sync/
+"""Pull new Garmin data (activities, the Garmin Coach plan, races, nightly HRV, heart-rate zones) into data/real/raw/<YYYY-MM-DD>-sync/
 for build.py; backfill() fetches years of activity lists into <YYYY-MM-DD>-history/.
 
 Read-only on Garmin's side: only get_* / download calls and a GraphQL *query* (never a mutation); never set,
@@ -548,7 +548,7 @@ def sync(session: GarminSession, data_dir: Path, days: int = 14, log=print) -> d
         log(f"  Coach 課表讀取失敗（{type(e).__name__}）")
         coach = {"error": f"Coach 課表讀取失敗（{type(e).__name__}）"}
     extras = {}
-    for name, step in (("races", sync_races), ("hrv", sync_hrv)):
+    for name, step in (("races", sync_races), ("hrv", sync_hrv), ("hr_zones", sync_hr_zones)):
         try:
             extras[name] = step(client, data_dir, folder, t, fetched, tag, log)
         except Exception as e:  # these pages are extras: the activities and the plan are already saved
@@ -750,6 +750,31 @@ def sync_races(client, data_dir: Path, folder: Path, now: dt.datetime, fetched: 
     races = [e for e in doc["events"] if e["is_race"]]
     log(f"  賽事 {len(races)} 場")
     return {"status": "saved", "races": len(races)}
+
+
+ZONES_EVERY = dt.timedelta(hours=24)
+
+
+def sync_hr_zones(client, data_dir: Path, folder: Path, now: dt.datetime, fetched: str, tag: str, log=print) -> dict:
+    """The heart-rate zone settings (method, max / resting / threshold HR, five floors per sport), once a day:
+    the glossary page shows the runner's own Z1–Z5 in bpm. A copy is saved every day (a few hundred bytes), so the
+    capture time says when they were last checked; the result tells whether they changed."""
+    if not _due(data_dir, "get_heart_rate_zones", now, ZONES_EVERY):
+        return {"status": "not_due"}
+    raw = client.get_heart_rate_zones()  # read-only: biometric-service/heartRateZones
+    profiles = raw if isinstance(raw, list) else []
+    previous = None
+    for manifest in (data_dir / "raw").glob("*/manifest.json"):
+        for e in json.loads(manifest.read_text())["files"]:
+            if e["tool"] == "get_heart_rate_zones" and (previous is None or e["fetched_at"] > previous[0]):
+                previous = (e["fetched_at"], json.loads((manifest.parent / e["file"]).read_text()))
+    if previous is not None and previous[1] == profiles:
+        status = "unchanged"
+    else:
+        status = "saved"
+    _save_pair(folder, f"get_heart_rate_zones.{now.date()}.{tag}", raw, profiles, "get_heart_rate_zones", {}, fetched)
+    log(f"  心率區間 {len(profiles)} 組（{'有變動' if status == 'saved' else '沒有變動'}）")
+    return {"status": status, "profiles": len(profiles)}
 
 
 def known_hrv_nights(data_dir: Path) -> set:

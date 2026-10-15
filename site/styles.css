@@ -36,6 +36,17 @@
   --grid: #e7e5de;
   --ai: #4a3aa7;
   --ai-wash: rgba(74, 58, 167, 0.1);
+  /* Garmin's own colours: heart-rate zones Z1–Z5 and the running-dynamics gauge */
+  --z1: #9a9890;
+  --z2: #2a78d6;
+  --z3: #2e9e5b;
+  --z4: #e08a1e;
+  --z5: #d0453b;
+  --gz-purple: #7b4fc9;
+  --gz-blue: #2a78d6;
+  --gz-green: #2e9e5b;
+  --gz-orange: #e08a1e;
+  --gz-red: #d0453b;
   --radius: 14px;
   --font: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei',
     'Segoe UI', sans-serif;
@@ -78,6 +89,16 @@
     --grid: #2b2b28;
     --ai: #a99ff0;
     --ai-wash: rgba(144, 133, 233, 0.16);
+    --z1: #8a887f;
+    --z2: #5b9cf0;
+    --z3: #4cc07c;
+    --z4: #f0a443;
+    --z5: #ef6a5f;
+    --gz-purple: #a382ea;
+    --gz-blue: #5b9cf0;
+    --gz-green: #4cc07c;
+    --gz-orange: #f0a443;
+    --gz-red: #ef6a5f;
   }
 }
 
@@ -1692,4 +1713,303 @@ details.source-note {
 
 .auto-sync label {
   cursor: pointer;
+}
+
+/* ── 名詞 page ── */
+.glossary-index {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.glossary-index .chip {
+  text-decoration: none;
+}
+.glossary-index b {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+  margin-bottom: 6px;
+}
+.terms {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+@media (min-width: 760px) {
+  .terms {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.term {
+  scroll-margin-top: 80px;
+}
+.term h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.term-en {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.term-zh {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.term p {
+  margin: 6px 0;
+}
+.kv-line b {
+  color: var(--ink-2);
+}
+.mine {
+  font-weight: 600;
+  color: var(--accent);
+}
+.section[id] {
+  scroll-margin-top: 80px;
+}
+.ladder {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.ladder-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 9rem) 1fr minmax(64px, 8rem);
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.ladder-row:hover,
+.ladder-row:focus-visible {
+  background: var(--surface-2);
+}
+.ladder-name {
+  font-weight: 600;
+  line-height: 1.2;
+}
+.ladder-name small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.ladder-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.ladder-bar {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+}
+.ladder-zone {
+  font-size: 0.8rem;
+  color: var(--ink-2);
+}
+@media (max-width: 639px) {
+  .ladder-row {
+    grid-template-columns: 6.5rem 1fr;
+    row-gap: 2px;
+  }
+  .ladder-name {
+    grid-row: span 2;
+  }
+  .ladder-zone {
+    grid-column: 2;
+    font-size: 0.72rem;
+  }
+}
+.ladder-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  padding: 0 6px;
+}
+.zonebar {
+  display: flex;
+  gap: 2px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.zonebar-seg {
+  min-width: 52px;
+  padding: 6px 6px 5px;
+  color: #fff;
+  line-height: 1.15;
+}
+.zonebar-seg b {
+  display: block;
+  font-size: 0.85rem;
+}
+.zonebar-seg span {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.zone-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.zones-table th,
+.zones-table td {
+  text-align: left;
+}
+.zones-table td:nth-child(2),
+.zones-table td:nth-child(3) {
+  white-space: nowrap;
+}
+.gauge {
+  margin: 10px 0 4px;
+}
+.gauge-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  height: 10px;
+  margin-top: 26px;
+}
+.gauge-bar > span:not(.gauge-mark) {
+  border-radius: 3px;
+}
+.gauge-mark {
+  position: absolute;
+  top: -6px;
+  width: 3px;
+  height: 22px;
+  margin-left: -1.5px;
+  background: var(--ink);
+  border-radius: 2px;
+}
+.gauge-mark span {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gauge-labels {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--muted);
+  text-align: center;
+}
+.te {
+  margin: 10px 0;
+}
+.te-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  height: 10px;
+  margin: 26px 0 36px;
+}
+.te-bar > span:not(.te-mark) {
+  border-radius: 3px;
+}
+.te-mark {
+  position: absolute;
+  top: -6px;
+  width: 3px;
+  height: 22px;
+  margin-left: -1.5px;
+  background: var(--ink);
+  border-radius: 2px;
+}
+.te-mark span {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.te-mark.up span {
+  bottom: 24px;
+}
+.te-mark.down span {
+  top: 24px;
+}
+.te-labels {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  font-size: 0.7rem;
+  color: var(--ink-2);
+  text-align: center;
+  line-height: 1.25;
+}
+.te-labels b,
+.te-labels span,
+.te-labels small {
+  display: block;
+}
+.te-labels small {
+  color: var(--muted);
+}
+.gauge-labels span {
+  white-space: nowrap;
+  overflow: hidden;
+}
+.dyn .gauge-labels {
+  font-size: 0.62rem;
+  letter-spacing: -0.02em;
+}
+.formula b {
+  font-size: 1.05rem;
+}
+.formula p {
+  margin: 6px 0 0;
+}
+.dyn-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+.dyn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.dyn-head small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.dyn-help {
+  margin-left: auto;
+  font-size: 0.75rem;
+}
+.dyn-value {
+  font-size: 1.5rem;
+  font-weight: 650;
+  margin-top: 4px;
+}
+.dyn-value small {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink-2);
 }

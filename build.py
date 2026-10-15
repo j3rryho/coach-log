@@ -185,6 +185,67 @@ def fit_fields(message: dict) -> dict:
     return out
 
 
+def _positive(value, scale=1.0, digits=1):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return round(value * scale, digits)
+
+
+def run_dynamics(fit_doc: dict):
+    """Running dynamics of one run from its FIT session message, in the units Garmin shows: steps per minute,
+    metres, milliseconds, centimetres, percent, watts. None when the run recorded none (most need a chest strap
+    or running-dynamics pod); a field the run did not record stays None, never 0."""
+    session = next((fit_fields(m) for m in fit_doc["messages"] if m["type"] == "session"), None)
+    if not session:
+        return None
+    strides = _positive(session.get("avg_running_cadence"))  # FIT counts strides (one foot); Garmin shows steps
+    out = {
+        "cadence_spm": round((strides + (session.get("avg_fractional_cadence") or 0)) * 2, 1) if strides else None,
+        "stride_m": _positive(session.get("avg_step_length"), 0.001, 2),
+        "gct_ms": _positive(session.get("avg_stance_time"), 1, 0),
+        "gct_balance_pct": _positive(session.get("avg_stance_time_balance"), 1, 1),
+        "vo_cm": _positive(session.get("avg_vertical_oscillation"), 0.1, 1),
+        "vr_pct": _positive(session.get("avg_vertical_ratio"), 1, 1),
+        "power_w": _positive(session.get("avg_power"), 1, 0),
+    }
+    if all(v is None for v in out.values()):
+        return None
+    out["speed_mps"] = _positive(session.get("enhanced_avg_speed"), 1, 2) or _positive(session.get("avg_speed"), 1, 2)
+    return out
+
+
+HR_ZONE_METHODS = {"HR_MAX": "%Max HR", "HR_RESERVE": "%HRR", "LACTATE_THRESHOLD": "%LTHR"}
+
+
+def _zone_rows(floors: list, top):
+    return [{"zone": i + 1, "low": floors[i], "high": floors[i + 1] - 1 if i < 4 else top} for i in range(5)]
+
+
+def normalize_hr_zones(snaps: Snapshots):
+    """The runner's heart-rate zones in bpm. From the zone settings saved in Garmin (the running profile,
+    else the default one); before those were captured, the floors Garmin used for the newest run that has
+    time-in-zone data. None when neither exists."""
+    for entry in snaps.find("get_heart_rate_zones"):
+        doc = snaps.doc(entry["ref"])
+        profiles = doc if isinstance(doc, list) else doc.get("profiles") or []
+        profile = (next((p for p in profiles if p.get("sport") == "RUNNING"), None)
+                   or next((p for p in profiles if p.get("sport") == "DEFAULT"), None))
+        floors = [(profile or {}).get(f"zone{i}Floor") for i in range(1, 6)]
+        if profile and all(isinstance(f, (int, float)) for f in floors):
+            return {"basis": "settings", "sport": profile.get("sport"), "method": profile.get("trainingMethod"),
+                    "method_label": HR_ZONE_METHODS.get(profile.get("trainingMethod")),
+                    "max_hr": profile.get("maxHeartRateUsed"), "resting_hr": profile.get("restingHeartRateUsed"),
+                    "lthr": profile.get("lactateThresholdHeartRateUsed"),
+                    "zones": _zone_rows(floors, profile.get("maxHeartRateUsed")), "src": entry["ref"]}
+    for entry in snaps.find("get_activity_hr_in_timezones"):
+        rows = snaps.doc(entry["ref"])
+        floors = [next((r.get("zoneLowBoundary") for r in rows if r.get("zoneNumber") == i), None) for i in range(1, 6)]
+        if all(isinstance(f, (int, float)) for f in floors):
+            return {"basis": "activity", "activity_id": entry["args"].get("activity_id"),
+                    "zones": _zone_rows(floors, None), "src": entry["ref"]}
+    return None
+
+
 def fit_target(step: dict):
     kind = step.get("target_type")
     if kind == "speed" and step.get("custom_target_speed_low") and step.get("custom_target_speed_high"):
@@ -325,6 +386,9 @@ def activity_details(snaps: Snapshots, activity_ids) -> dict:
                 continue
             detail["analysis"] = analyze_fit(doc)
             detail["analysis_src"] = entry["ref"]
+            dynamics = run_dynamics(doc)
+            if dynamics:
+                detail["dynamics"] = {**dynamics, "src": entry["ref"]}
             break
         weather = snaps.find("get_activity_weather", activity_id=activity_id)
         if weather:
@@ -1472,6 +1536,7 @@ def build(data_dir: Path, dataset: str, log=print, as_of=None) -> dict:
         "workout_snapshots": snapshots,
         "pairings": pairings,
         "races": normalize_races(snaps),
+        "hr_zones": normalize_hr_zones(snaps),
         "activities": activities,
         "weeks": weekly_summary(activities),
         "trends": trends(activities, snaps, as_of.date()),
