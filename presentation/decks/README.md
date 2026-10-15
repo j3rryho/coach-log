@@ -8,8 +8,8 @@
 
 | 資料夾 | 檔案 | 頁數 | 用途 | 逐字稿 |
 |---|---|---|---|---|
-| `2026-10-15-azure/` | `coachlog-deck06-azure.pptx`＋`.pdf` | 24 | **完整版（最新）**：deck04 的內容，技術棧、部署、流程、Code Review、架構、範圍、下一步改成 Azure 版，加一頁「Azure 上線：踩過的坑與解法」 | 還沒寫 |
-|  | `coachlog-deck06-azure-short.pptx`＋`.pdf` | 11 | **精簡版（最新）**：deck05 的 10 頁＋「踩過的坑」 | 還沒寫 |
+| `2026-10-15-azure/` | `coachlog-deck06-azure.pptx`＋`.pdf` | 24 | **完整版（最新）**：deck04 的內容，技術棧、部署、流程、Code Review、架構、範圍、下一步改成 Azure 版，加一頁「Azure 上線：踩過的坑與解法」 | 回答問題用 |
+|  | `coachlog-deck06-azure-short.pptx`＋`.pdf` | 11 | **精簡版（最新）**：deck05 的 10 頁＋「踩過的坑」 | [`script-azure-7min.md`](../script-azure-7min.md)（7 分鐘，線上版 Demo） |
 | `2026-10-15-day2/` | `coachlog-deck04-day2.pptx`＋`.pdf` | 23 | Day 2 完整版（本機版） | — |
 |  | `coachlog-deck05-day2-short.pptx`＋`.pdf` | 10 | **Day 2 實際使用**（7 分鐘） | [`script-day2-7min.md`](../script-day2-7min.md)、[`day2-demo-runsheet.md`](../day2-demo-runsheet.md) |
 | `2026-10-08-day1/` | `coachlog-deck03.pptx`＋`.pdf` | 15 | **Day 1 實際使用**（5 分鐘） | [`script-day1-5min.md`](../script-day1-5min.md) |
