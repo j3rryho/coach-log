@@ -78,6 +78,23 @@ def access_ok(path: str, headers, public: bool, allowed: str = "") -> bool:
         return True
     user = (headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or "").strip().lower()
     return bool(user) and user in allowed_names(allowed)
+def denied_message(who: str, provider: str = "") -> str:
+    """Why a public request was refused, naming the account Azure signed in (so a wrong list is obvious)."""
+    if not who:
+        return "需要先登入（Azure 內建登入）"
+    return f"你登入的{f' {provider} ' if provider else ''}帳號是「{who}」，不在允許名單內（COACH_LOG_ALLOWED_USERS）"
+
+
+def denied_page(who: str, provider: str = "") -> str:
+    """The same message as a small page for browsers, with a way to sign out and switch accounts."""
+    from html import escape
+    return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+            "<title>Coach Log：沒有權限</title>"
+            "<body style='font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.6'>"
+            f"<h1 style='font-size:1.3rem'>沒有權限</h1><p>{escape(denied_message(who, provider))}</p>"
+            "<p><a href='/.auth/logout?post_logout_redirect_uri=/'>登出，換一個帳號</a></p></body>")
+
+
 SESSION = sync.GarminSession(DATA)
 
 
@@ -234,9 +251,22 @@ class Handler(SimpleHTTPRequestHandler):
 
     # ── routes ──
     def denied(self) -> bool:
-        if access_ok(urlparse(self.path).path, self.headers, PUBLIC, os.environ.get("COACH_LOG_ALLOWED_USERS", "")):
+        path = urlparse(self.path).path
+        if access_ok(path, self.headers, PUBLIC, os.environ.get("COACH_LOG_ALLOWED_USERS", "")):
             return False
-        self.reply(HTTPStatus.UNAUTHORIZED, {"error": "需要先登入（Azure 內建登入），而且帳號在允許名單內"})
+        who = (self.headers.get("X-MS-CLIENT-PRINCIPAL-NAME") or "").strip()
+        provider = (self.headers.get("X-MS-CLIENT-PRINCIPAL-IDP") or "").strip()
+        label = " ".join(x for x in (provider, "帳號", who) if x) if who else "未登入"
+        sys.stderr.write(f"  ✗ 拒絕 {path}：{label}\n")
+        if "text/html" in (self.headers.get("Accept") or ""):
+            body = denied_page(who, provider).encode()
+            self.send_response(HTTPStatus.UNAUTHORIZED)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.reply(HTTPStatus.UNAUTHORIZED, {"error": denied_message(who, provider), "signed_in_as": who})
         return True
 
     def do_GET(self):

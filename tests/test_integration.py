@@ -1040,6 +1040,14 @@ class ContainerMode(unittest.TestCase):
         self.assertTrue(ok("/", {"X-MS-CLIENT-PRINCIPAL-NAME": "J3rryHo"}, public=True, allowed="j3rryho"))
         self.assertFalse(ok("/", {"X-MS-CLIENT-PRINCIPAL-NAME": "j3rryho2"}, public=True, allowed="j3rryho"))
 
+    def test_refusal_names_the_signed_in_account(self):
+        self.assertIn("需要先登入", self.server.denied_message(""))
+        self.assertIn("「Jerry Ho」", self.server.denied_message("Jerry Ho", "github"))
+        page = self.server.denied_page("<b>x</b>", "github")
+        self.assertIn("&lt;b&gt;x&lt;/b&gt;", page)
+        self.assertNotIn("<b>x</b>", page)
+        self.assertIn("/.auth/logout", page)
+
     def test_public_paths_cannot_climb_out_of_an_open_path(self):
         ok, me = self.server.access_ok, {"X-MS-CLIENT-PRINCIPAL-NAME": "j3rryho"}
         for path in ("/webhook/line/../../data/real/site.json", "/api/health/%2e%2e/%2E%2E/index.html", "/./api/status"):

@@ -5,7 +5,7 @@
 
 網址：<https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>
 
-> 狀態（10/15）：資源已建好，容器 v2 在跑（健康檢查 200，其他一律 401）。
+> 狀態（10/15）：資源已建好，容器 v3 在跑，GitHub 登入已開（10/15）。
 > **還差你做的三步**：開 GitHub 登入、帶上 LINE 設定、在線上同步頁登入 Garmin（見「你要做的步驟」）。
 
 ## 已建立的資源（資源群組 `GAE26528RG`，東南亞／新加坡）
@@ -13,7 +13,7 @@
 | 資源 | 名稱 | 說明 |
 |---|---|---|
 | 儲存體帳戶＋檔案共用 | `coachlog26528` / `coachlog-data`（5 GB） | 掛在容器的 `/app/data/real`：快照、Garmin 登入憑證、server_state、`env.local`；容器重開不會遺失。只有容器裡的 `coach` 使用者（uid 1000）讀得到 |
-| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v2`，在本機用 OrbStack 建置後推上去 |
+| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v3`，在本機用 OrbStack 建置後推上去 |
 | Container Apps 環境 | `coachlog-env` | 不接 Log Analytics（省錢）；即時記錄用 `az containerapp logs show` 看 |
 | Container App | `coachlog` | 1 個常駐副本（0.25 vCPU／0.5 GB），常駐才有每 15 分鐘的自動同步 |
 
@@ -58,7 +58,7 @@ scripts/azure_github_login.sh
 ```
 
 依序問：允許登入的 GitHub 帳號（預設 `j3rryho`）、Client ID、Client secret（輸入時不顯示）。
-完成後打開網址會先導到 GitHub；登入後如果看到 401，打開 `/.auth/me` 看 `user_id` 是不是你填的帳號。
+完成後打開網址會先導到 GitHub；登入後如果看到「沒有權限」，頁面會寫出 Azure 認得的帳號名稱，把名單改成那個名稱（記錄裡也有：`✗ 拒絕 /：github 帳號 …`）。
 
 ### 3. 帶上 LINE 設定（你的終端機）
 
