@@ -138,6 +138,8 @@ function pairingBlock(ctx, a) {
 
 function coachBlock(ctx, insight) {
   const w = insight.workout;
+  // a review written by the in-app button has no Coach workout section; its summary is shown in insightBlock
+  if (!w) return null;
   return taggedSection(
     '這堂的 Coach 課表',
     ['raw', 'ai'],
@@ -328,6 +330,8 @@ function insightBlock(ctx, insight) {
       `${g.by} · 寫於 ${stamp(insight.meta.written_at)} · ${insight.evidence.length} 筆依據已由 build.py 核對來源與綁定數值`),
     g.update_note && h('p', { class: 'note' }, `更新：${g.update_note}`),
     g.note && h('p', { class: 'note' }, g.note),
+    !insight.workout &&
+      h('div', { class: 'callout', style: 'margin-bottom:12px' }, insight.summary.text, sources(ctx, insight, insight.summary.evidence)),
     h(
       'p',
       { class: 'note' },

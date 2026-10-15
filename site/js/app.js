@@ -187,7 +187,14 @@ serverStatus().then((server) => {
       document.getElementById('nav-sync').hidden = !ctx.server;
       renderDataset(site);
       renderFooter(site);
-      window.addEventListener('hashchange', () => render(ctx));
+      // a view that throws on navigation shows the error card instead of leaving the old page frozen
+      window.addEventListener('hashchange', () => {
+        try {
+          render(ctx);
+        } catch (error) {
+          renderError(kind, error);
+        }
+      });
       render(ctx);
     })
     .catch((error) => renderError(kind, error));

@@ -37,6 +37,7 @@
 | 週課表改成週一到週日；過去的日子用 FIT 內嵌課表 | `build.py`（`normalize_plan`）、`context_report.py` | 10/12 舊快照寫 Sprint，實際跑的是 Base |
 | AI 預設改 Sonnet 5.5；Opus／Fable 才用伺服器端拒答備援 | `ai.py` | 成本減半、速度較快 |
 | 雲端版預設開示範資料 | `site/js/app.js` | Vercel 部署只放合成資料 |
+| 修正：網頁按鈕產生的練後解說讓活動頁「資料載入失敗」；換頁時畫面出錯改顯示錯誤卡片 | `site/js/views/activity.js`、`site/js/app.js`（容器 v12） | 10/15 14:08 在 10/10 Base 按「產生 AI 解說」後，活動頁讀不到課表欄位（按鈕產生的解說沒有 `workout`）就當掉，回上一頁後再點也沒反應；現在跳過課表區塊、摘要放進 AI 解說區塊 |
 
 
 ## 2026-10-14（branch `feat/integration-1008`，老師 10/8 回饋：登入、天氣、分數＋推播、可讀性、長期維護）
