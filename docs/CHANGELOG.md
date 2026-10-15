@@ -14,6 +14,8 @@
 | 首頁白話課表＋計畫時間軸；趨勢、身體組成「重點」卡 | `site/js/views/common.js`、`home.js`、`build.py`（`trend_highlights`、`body_highlights`） | 老師回饋：易讀性 | `Highlights`、`WeekView` 測試；瀏覽器桌面／375 px／深色 |
 | Azure 第一階段：容器上線（登入前一律 401） | `Dockerfile`、`deploy/azure-template.yaml`、`scripts/azure_github_login.sh`、`scripts/azure_secrets.sh`、`docs/AZURE.md` | 線上版要做到本機版能做的事；學生帳號不能建 Microsoft 登入，改 GitHub 登入；金鑰由使用者自己的終端機設定，不經過對話 | Azure 實測：健康檢查 200、未登入 401、偽造本人標頭 401、`..` 繞路 401；腳本用假的 `az` 測過只印名稱 |
 | 容器模式必須有允許名單；拒絕含 `.`／`..` 的路徑 | `server.py`（`access_ok`、`allowed_names`） | 任何 GitHub 帳號都能通過 Azure 登入，名單才是擋人的那一關；免登入路徑不能被拿來繞到資料檔 | `ContainerMode` 測試（122 項全過） |
+| 只通知 24 小時內的新跑步 | `server.py`（`recent_runs`、`run_sync`）、`site/js/views/sync.js` | 線上版第一次同步把兩週的跑步都當新的，一次傳了 6 則 LINE；多人版每個新使用者都會遇到。AI 自動解說同規則，免得第一次就替舊跑步花錢 | `FreshRunsOnly` 測試 |
+| 線上版的說明文字改說 Azure | `server.py`（`/api/status` 的 `hosted`）、`site/js/views/sync.js`、`home.js`、`trends.js`、`sources.js`、`plan.js`、`activity.js`、`build.py` | 原本寫「這台電腦」「127.0.0.1」「重新執行 build.py」，線上版不對；登入成功後「登入中…」不會消失 | 本機容器＋登入代理，瀏覽器讀過同步頁全文 |
 | 伺服器改 HTTP/1.1 保持連線、等待佇列 64 | `server.py`（`Handler.protocol_version`、`Server`） | 線上版卡在載入中：經過 Azure 登入層時，同時載入的模組約三分之一回 500 | 新測試（同一連線連續請求、POST 回 `Connection: close`）；Azure 上同時 20／50 個請求全部 200（修改前每輪 5–8 個 500） |
 | 線上版 GitHub 登入實測通過 | `server.py`（`signed_in`、`principal`、`denied_page`） | GitHub 登入時 `X-MS-CLIENT-PRINCIPAL-NAME` 是空的；改比對登入資訊裡的 GitHub 帳號名稱，顯示名稱不算數；被拒絕時頁面與記錄寫出 Azure 認得的帳號 | `ContainerMode` 測試（含冒用顯示名稱）；本人在 Azure 上登入成功 |
 | 有伺服器就開真實資料；映像檔附示範資料 | `site/js/app.js`（`datasetFor`）、`Dockerfile`、`.dockerignore` | 原本「不是 localhost 就開示範資料」，線上版卡在載入中；Vercel 沒有伺服器，照舊開示範資料 | 本機容器＋登入代理，用 `coachlog.localhost` 在瀏覽器測過真實／示範／同步頁 |

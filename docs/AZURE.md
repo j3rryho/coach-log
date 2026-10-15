@@ -5,15 +5,14 @@
 
 網址：<https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>
 
-> 狀態（10/15）：資源已建好，容器 v6 在跑，GitHub 登入已開、本人實測登入成功（10/15）。
-> **還差你做的三步**：開 GitHub 登入、帶上 LINE 設定、在線上同步頁登入 Garmin（見「你要做的步驟」）。
+> 狀態（10/15 11:30）：**第一階段完成**。容器 v7 在跑；GitHub 登入、LINE、Claude 金鑰都設好；**從 Azure 登入 Garmin 成功**（三種登入方式前兩種被 Garmin 回 429，第三種成功）；第一次同步抓到 20 筆活動、9 筆新跑步、10/15–10/21 的 Coach 課表；自動同步已開。
 
 ## 已建立的資源（資源群組 `GAE26528RG`，東南亞／新加坡）
 
 | 資源 | 名稱 | 說明 |
 |---|---|---|
 | 儲存體帳戶＋檔案共用 | `coachlog26528` / `coachlog-data`（5 GB） | 掛在容器的 `/app/data/real`：快照、Garmin 登入憑證、server_state、`env.local`；容器重開不會遺失。只有容器裡的 `coach` 使用者（uid 1000）讀得到 |
-| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v6`（含合成的示範資料），在本機用 OrbStack 建置後推上去 |
+| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v7`（含合成的示範資料），在本機用 OrbStack 建置後推上去 |
 | Container Apps 環境 | `coachlog-env` | 不接 Log Analytics（省錢）；即時記錄用 `az containerapp logs show` 看 |
 | Container App | `coachlog` | 1 個常駐副本（0.25 vCPU／0.5 GB），常駐才有每 15 分鐘的自動同步 |
 
@@ -83,10 +82,10 @@ scripts/azure_secrets.sh
 ## 更新程式之後怎麼重新部署
 
 ```bash
-docker build --platform linux/amd64 -t coachlog26528.azurecr.io/coachlog:v7 .
+docker build --platform linux/amd64 -t coachlog26528.azurecr.io/coachlog:v8 .
 az acr login -n coachlog26528
-docker push coachlog26528.azurecr.io/coachlog:v7
-az containerapp update -g GAE26528RG -n coachlog --image coachlog26528.azurecr.io/coachlog:v7
+docker push coachlog26528.azurecr.io/coachlog:v8
+az containerapp update -g GAE26528RG -n coachlog --image coachlog26528.azurecr.io/coachlog:v8
 ```
 
 只換映像檔用 `--image`，不會動到環境變數和 secret。
@@ -96,6 +95,7 @@ az containerapp update -g GAE26528RG -n coachlog --image coachlog26528.azurecr.i
 
 - **網頁卡在「載入中…」，Console 有幾個 js 檔 500**：Python 內建伺服器原本用 HTTP/1.0（每個回應後斷線），Azure 登入層會重複使用連線，同時載入十幾個模組時約三分之一回 500。改成 HTTP/1.1 保持連線、等待佇列 64；POST 回完仍會關連線。重測方法：同時打 20 個 `/api/health`（它不用登入但一樣經過登入層），應該全部 200。
 - **GitHub 登入後還是 401**：GitHub 登入時 `X-MS-CLIENT-PRINCIPAL-NAME` 是空的，帳號名稱在 `X-MS-CLIENT-PRINCIPAL` 的 `urn:github:login`。
+- **第一次同步一次傳了 6 則 LINE**：空的資料夾第一次同步，兩週內的跑步全算「新的」。現在只有 24 小時內跑完的才傳 LINE、才自動寫 AI 解說（`recent_runs`）；舊的照樣算分數、放上網站。
 - **非 localhost 的網址開成示範資料**：網頁改成先問伺服器，有伺服器就開真實資料。
 
 ## 看狀態與記錄

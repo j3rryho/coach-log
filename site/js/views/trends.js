@@ -48,7 +48,7 @@ export function renderTrends(ctx) {
     h('div', { class: 'sub' }, layer('raw'), layer('calc'), h('span', {}, '圖上每個數字都由 build.py 從 Garmin 快照計算')));
   if (!t) {
     return { title: '長期趨勢', node: h('div', {}, head, h('div', { class: 'card', style: 'margin-top:16px' },
-      h('p', { style: 'margin:0' }, '還沒有活動清單快照。'), h('p', { class: 'note' }, '擷取 get_activities_by_date 後重新執行 build.py。'))) };
+      h('p', { style: 'margin:0' }, '還沒有活動清單快照。'), h('p', { class: 'note' }, ctx.server ? '到「同步」頁按「同步 Garmin」後就會出現。' : '擷取 get_activities_by_date 後重新執行 build.py。'))) };
   }
   const lists = [...new Set(ctx.site.sources.filter((src) => src.tool === 'get_activities_by_date').map((src) => src.ref))];
   return {

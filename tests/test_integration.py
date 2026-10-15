@@ -1019,6 +1019,23 @@ class KeysAndAutoSync(unittest.TestCase):
         self.assertFalse(sync.auto_sync_due(failing, now))  # retried every 15 minutes, not every check
 
 
+class FreshRunsOnly(unittest.TestCase):
+    """A first sync finds two weeks of "new" runs; only the ones that just finished get a LINE message."""
+
+    def test_only_runs_from_the_last_day_are_notified(self):
+        import datetime as dt
+        import server
+        site = {"activities": [
+            {"id": 1, "start_local": "2026-10-15T06:10:00"},   # this morning
+            {"id": 2, "start_local": "2026-10-14T07:00:00"},   # yesterday, 25 h ago
+            {"id": 3, "start_local": "2026-10-04T19:40:00"},   # last week
+            {"id": 4, "start_local": None},
+        ]}
+        now = dt.datetime(2026, 10, 15, 8, 0, tzinfo=dt.timezone(dt.timedelta(hours=8)))
+        self.assertEqual(server.recent_runs(site, [1, 2, 3, 4, 99], now), [1])
+        self.assertEqual(server.recent_runs(site, ["2"], now, hours=48), ["2"])
+
+
 class ContainerMode(unittest.TestCase):
     """server.py on 0.0.0.0 (Azure Container Apps): only behind Azure's sign-in."""
 

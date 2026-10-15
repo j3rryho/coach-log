@@ -120,7 +120,7 @@ function briefingBlock(ctx, snap, bound, activityInsights, date) {
             : '按下面的按鈕，Claude 會根據這份 Coach 課表快照寫課前解說；每個數字都要和快照一致才會發布。')
         : past
           ? '這堂課跑步前沒有產生解說；事後補寫只能算回溯解說，不會標成課前。'
-          : '在本機版網站（server.py）可以按按鈕請 Claude 寫一份；示範網站沒有這個功能。';
+          : '在本機版或線上版（有 server.py 的網站）可以按按鈕請 Claude 寫一份；示範網站沒有這個功能。';
     children.push(h('div', { class: 'card' }, h('p', { style: 'margin:0' }, '這堂課還沒有課前 AI 解說。'), h('p', { class: 'note' }, reason),
       canWrite && aiButtons(ctx, { endpoint: 'api/ai/preview', body: { snapshot_id: snap.id }, promptQuery: `snapshot_id=${encodeURIComponent(snap.id)}`,
         label: past ? '產生回溯解說（Claude API）' : '產生課前 AI 解說（Claude API）' })));

@@ -171,6 +171,26 @@ def notify(site: dict, activity_ids) -> list:
     return sent
 
 
+FRESH_HOURS = 24  # LINE and automatic reviews only for runs that just finished
+
+
+def recent_runs(site: dict, activity_ids, now, hours: int = FRESH_HOURS) -> list:
+    """The new runs that started within `hours` of now. A first sync (a new account, a fresh online copy)
+    finds two weeks of runs that are all "new": score and show them, but do not push one LINE message
+    (or pay for one AI review) per old run. 10/15: the first online sync sent six at once."""
+    import datetime as dt
+    start = {str(a["id"]): a.get("start_local") for a in site["activities"]}
+    keep = []
+    for aid in activity_ids:
+        try:
+            began = dt.datetime.fromisoformat(start.get(str(aid)) or "").replace(tzinfo=now.tzinfo)
+        except ValueError:
+            continue
+        if dt.timedelta(0) <= now - began <= dt.timedelta(hours=hours):
+            keep.append(aid)
+    return keep
+
+
 def remember_line(sent: list, why: str) -> None:
     if not sent:
         return
@@ -209,14 +229,16 @@ def auto_ai(site: dict, new_runs) -> list:
 
 
 def run_sync(why: str) -> dict:
-    """Fetch from Garmin, rebuild, push LINE for new scored runs, then the automatic AI briefings
-    (after LINE, so the notification is not held up). The caller holds LOCK."""
+    """Fetch from Garmin, rebuild, push LINE for new scored runs from the last day, then the automatic AI
+    briefings (after LINE, so the notification is not held up). The caller holds LOCK."""
     result = sync.sync(SESSION, DATA, log=lambda line: sys.stderr.write(line + "\n"))
     site = rebuild()
-    result["notified"] = notify(site, result["new_runs"])
+    fresh = recent_runs(site, result["new_runs"], sync.now_local())
+    result["older_runs_not_notified"] = len(result["new_runs"]) - len(fresh)
+    result["notified"] = notify(site, fresh)
     result["trigger"] = why
     remember_line(result["notified"], f"{why}後通知")
-    result["ai"] = auto_ai(site, result["new_runs"])
+    result["ai"] = auto_ai(site, fresh)
     state = load_state()
     state["last_sync"] = result
     save_state(state)
@@ -409,6 +431,7 @@ class Handler(SimpleHTTPRequestHandler):
             logged_in = False
         return {
             "mode": "server",
+            "hosted": PUBLIC,  # online copy (Azure): the page says "Azure" where it would say "this computer"
             "garmin": {"logged_in": logged_in, "pending_mfa": SESSION._pending is not None, "account": SESSION.account()},
             "line": {"configured": notify_line.configured(), "recipients": len(notify_line.known_users(DATA)),
                      "user_id_set": bool(os.environ.get("LINE_USER_ID")), "public_url": os.environ.get("COACH_LOG_PUBLIC_URL")},

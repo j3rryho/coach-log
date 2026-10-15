@@ -41,7 +41,7 @@ SCHEMA_VERSION = 3
 # Dates and naive Garmin times are read in Asia/Taipei (no DST, fixed +08:00).
 TAIPEI = dt.timezone(dt.timedelta(hours=8), "Asia/Taipei")
 DATASETS = {
-    "real": "真實資料：本機用 Garmin MCP／InBody MCP 擷取的個人資料",
+    "real": "真實資料：從 Garmin（網站同步或 MCP）與 InBody 擷取的個人資料",
     "demo": "示範資料：合成、去識別化的資料，用來展示功能與測試",
 }
 RUN_TYPES = {"running", "track_running", "treadmill_running", "trail_running"}

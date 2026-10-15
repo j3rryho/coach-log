@@ -29,9 +29,13 @@ export function renderSync(ctx) {
           'ul',
           { class: 'card plain-list' },
           h('li', {}, '只讀取 Garmin 資料，不修改、不刪除、不排課。'),
-          h('li', {}, 'Garmin 密碼只在登入那一次送給 Garmin，不會存檔；本機只留登入憑證，檔案權限限本人帳號讀取（data/real/.secrets，不進 git，沒有另外加密）。'),
+          h('li', {}, server.hosted
+            ? 'Garmin 密碼只在登入那一次送給 Garmin，不會存檔；登入憑證存在 Azure Files，只有這個網站的容器讀得到（不進 git，沒有另外加密）。'
+            : 'Garmin 密碼只在登入那一次送給 Garmin，不會存檔；本機只留登入憑證，檔案權限限本人帳號讀取（data/real/.secrets，不進 git，沒有另外加密）。'),
           h('li', {}, 'GPS 位置在存檔前就刪掉：FIT 檔的位置欄位，以及活動資料裡的起點、終點經緯度。'),
-          h('li', {}, '伺服器只接受這台電腦（127.0.0.1）的連線。')
+          h('li', {}, server.hosted
+            ? '線上版放在 Azure：要先用 GitHub 登入，而且只有允許名單內的帳號進得來。'
+            : '伺服器只接受這台電腦（127.0.0.1）的連線。')
         )
       )
     ),
@@ -42,6 +46,9 @@ function message() {
   return h('p', { class: 'note', role: 'status', 'aria-live': 'polite' });
 }
 
+/** Where logins and keys are kept: this computer, or Azure for the online copy. */
+const place = (server) => (server.hosted ? 'Azure' : '這台電腦');
+
 function garminBlock(server) {
   const out = message();
   const card = h('div', { class: 'card' });
@@ -51,11 +58,11 @@ function garminBlock(server) {
     hasLogin = true;
     clear(card).append(
       h('p', { style: 'margin-top:0' }, h('span', { class: 'pill ok' }, '已登入'),
-        account ? ` ${account.full_name || account.display_name}　` : ' ', '之後同步會用本機的登入憑證，不需要再輸入密碼。'),
+        account ? ` ${account.full_name || account.display_name}　` : ' ', `之後同步會用存在${place(server)}的登入憑證，不需要再輸入密碼。`),
       h('div', { class: 'form-row' },
         h('button', { class: 'chip', type: 'button', onclick: () => loggedOut() }, '重新登入'),
         h('button', { class: 'chip', type: 'button', onclick: async () => {
-          if (!confirm('會刪除這台電腦上的 Garmin 登入憑證，之後要重新輸入帳號密碼。確定嗎？')) return;
+          if (!confirm(`會刪除${place(server)}上的 Garmin 登入憑證，之後要重新輸入帳號密碼。確定嗎？`)) return;
           await post('api/garmin/logout'); hasLogin = false; account = null; loggedOut();
         } }, '登出並刪除登入憑證')),
       out
@@ -92,7 +99,7 @@ function garminBlock(server) {
             const { status } = await post('api/garmin/login', { email: email.value, password: password.value });
             password.value = '';
             if (status === 'needs_mfa') mfaForm();
-            else { account = (await refreshAccount()) ?? account; loggedIn(); }
+            else { account = (await refreshAccount()) ?? account; out.textContent = ''; loggedIn(); }
           } catch (err) { out.textContent = err.message; }
         } },
         h('label', {}, 'Email', email),
@@ -147,7 +154,7 @@ function syncBlock(server) {
       h('p', { class: 'note' }, 'Garmin 不保留已經過去的課表，查不回來；所以每天同步一次，課表有變才會另存一份。'),
       button,
       autoSync(server),
-      last && h('p', { class: 'note' }, `上次${last.trigger ?? '同步'} ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料；${coachText(last.coach)}${aiText(last.ai) || (server.auto_ai?.enabled ? '；AI 解說：沒有需要新寫的' : '')}。`),
+      last && h('p', { class: 'note' }, `上次${last.trigger ?? '同步'} ${stamp(last.fetched_at)}：${last.activities} 筆活動，新增 ${last.new_runs.length} 筆跑步詳細資料${last.older_runs_not_notified ? `（其中 ${last.older_runs_not_notified} 筆超過一天，不傳 LINE）` : ''}；${coachText(last.coach)}${aiText(last.ai) || (server.auto_ai?.enabled ? '；AI 解說：沒有需要新寫的' : '')}。`),
       !server.garmin.logged_in && h('p', { class: 'note' }, '先登入 Garmin 才能同步。'),
       out
     )
@@ -203,7 +210,9 @@ function lineBlock(server) {
       line.configured
         ? h('p', { style: 'margin-top:0' }, h('span', { class: 'pill ok' }, '已設定'),
           line.user_id_set || line.recipients ? ` 會傳給 ${line.user_id_set ? '你設定的 LINE_USER_ID' : ''}${line.recipients ? `${line.user_id_set ? '與' : ''} ${line.recipients} 位加好友的人` : ''}。` : ' 沒有指定收件人，會廣播給所有好友。')
-        : h('p', { style: 'margin-top:0' }, h('span', { class: 'pill' }, '未設定'), ' 在 LINE Developers 建立 Messaging API channel，把 channel access token 設成環境變數 LINE_CHANNEL_ACCESS_TOKEN 後重新啟動 server.py。'),
+        : h('p', { style: 'margin-top:0' }, h('span', { class: 'pill' }, '未設定'), server.hosted
+          ? ' 把 LINE 設定寫進電腦上的 .env.local 後，在終端機執行 scripts/azure_secrets.sh 帶上 Azure（金鑰不經過網頁）。'
+          : ' 在 LINE Developers 建立 Messaging API channel，把 channel access token 設成環境變數 LINE_CHANNEL_ACCESS_TOKEN 後重新啟動 server.py。'),
       line.configured && h('button', { class: 'chip', type: 'button', onclick: async () => {
         out.textContent = '傳送中…';
         try {
@@ -320,7 +329,7 @@ function aiBlock(server) {
       const r = await post('api/ai/key', { key: key.value });
       key.value = '';
       showStatus(true, r.tail);
-      clear(out).append(h('p', { class: 'note' }, h('span', { class: 'pill ok' }, '已儲存'), ' 驗證成功，已寫入這台電腦的 .env.local，現在就能用。'));
+      clear(out).append(h('p', { class: 'note' }, h('span', { class: 'pill ok' }, '已儲存'), ` 驗證成功，已存進${server.hosted ? ' Azure Files 上的 env.local' : '這台電腦的 .env.local'}，現在就能用。`));
     } catch (err) { clear(out).append(h('p', { class: 'note' }, err.message)); }
   } }, key, h('button', { class: 'chip', type: 'submit' }, '驗證並儲存'));
   return section(
@@ -331,7 +340,7 @@ function aiBlock(server) {
       status,
       server.ai.configured && autoAi(server),
       h('div', { class: 'chips' }, check),
-      h('p', { class: 'note' }, '更換金鑰：到 Claude Console 的 API Keys 建立一把，貼在下面。會先驗證，通過才存進這台電腦的 .env.local（不進 git），網頁之後只顯示末四碼。'),
+      h('p', { class: 'note' }, `更換金鑰：到 Claude Console 的 API Keys 建立一把，貼在下面。會先驗證，通過才存進${server.hosted ? ' Azure Files 上的 env.local' : '這台電腦的 .env.local'}（不進 git），網頁之後只顯示末四碼。`),
       form,
       out,
       h('p', { class: 'note' }, '分數與總結是程式算的，不需要 AI。AI 只拿到程式算好的數字；它寫的每個數字都要和程式的值一致，引用也會再核對一次，不一致就不發布。')

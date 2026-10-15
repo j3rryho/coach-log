@@ -316,7 +316,9 @@ function log(ctx) {
 function logDays(ctx) {
   if (!ctx.site.activities.length) {
     return [h('div', { class: 'card' }, h('p', { style: 'margin:0' }, '還沒有任何活動資料。'),
-      h('p', { class: 'note' }, '用 Garmin MCP 擷取 get_activities_by_date 後重新執行 python3 build.py；或用 --dataset demo 看示範資料。'))];
+      h('p', { class: 'note' }, ctx.server
+        ? '到「同步」頁登入 Garmin，按「同步 Garmin」就會抓最近 14 天的活動。'
+        : '用 Garmin MCP 擷取 get_activities_by_date 後重新執行 python3 build.py；或用 --dataset demo 看示範資料。'))];
   }
   const shown = ctx.site.activities.filter((a) => filter === 'all' || a.kind === filter);
   if (!shown.length) return [h('p', { class: 'muted' }, '這個篩選條件下沒有活動。')];
