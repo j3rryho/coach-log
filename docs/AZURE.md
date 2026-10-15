@@ -5,14 +5,14 @@
 
 網址：<https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>
 
-> 狀態（10/15 11:30）：**第一階段完成**。容器 v8 在跑；GitHub 登入、LINE、Claude 金鑰都設好；**從 Azure 登入 Garmin 成功**（三種登入方式前兩種被 Garmin 回 429，第三種成功）；第一次同步抓到 20 筆活動、9 筆新跑步、10/15–10/21 的 Coach 課表；自動同步已開。
+> 狀態（10/15 11:30）：**第一階段完成**。容器 v9 在跑；GitHub 登入、LINE、Claude 金鑰都設好；**從 Azure 登入 Garmin 成功**（三種登入方式前兩種被 Garmin 回 429，第三種成功）；第一次同步抓到 20 筆活動、9 筆新跑步、10/15–10/21 的 Coach 課表；自動同步已開。
 
 ## 已建立的資源（資源群組 `GAE26528RG`，東南亞／新加坡）
 
 | 資源 | 名稱 | 說明 |
 |---|---|---|
 | 儲存體帳戶＋檔案共用 | `coachlog26528` / `coachlog-data`（5 GB） | 掛在容器的 `/app/data/real`：快照、Garmin 登入憑證、server_state、`env.local`；容器重開不會遺失。只有容器裡的 `coach` 使用者（uid 1000）讀得到 |
-| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v8`（含合成的示範資料），在本機用 OrbStack 建置後推上去 |
+| 映像檔倉庫 | `coachlog26528.azurecr.io`（Basic） | 映像檔 `coachlog:v9`（含合成的示範資料），在本機用 OrbStack 建置後推上去 |
 | Container Apps 環境 | `coachlog-env` | 不接 Log Analytics（省錢）；即時記錄用 `az containerapp logs show` 看 |
 | Container App | `coachlog` | 1 個常駐副本（0.25 vCPU／0.5 GB），常駐才有每 15 分鐘的自動同步 |
 
@@ -84,10 +84,10 @@ scripts/azure_secrets.sh
 ## 更新程式之後怎麼重新部署
 
 ```bash
-docker build --platform linux/amd64 -t coachlog26528.azurecr.io/coachlog:v9 .
+docker build --platform linux/amd64 -t coachlog26528.azurecr.io/coachlog:v10 .
 az acr login -n coachlog26528
-docker push coachlog26528.azurecr.io/coachlog:v9
-az containerapp update -g GAE26528RG -n coachlog --image coachlog26528.azurecr.io/coachlog:v9
+docker push coachlog26528.azurecr.io/coachlog:v10
+az containerapp update -g GAE26528RG -n coachlog --image coachlog26528.azurecr.io/coachlog:v10
 ```
 
 只換映像檔用 `--image`，不會動到環境變數和 secret。

@@ -191,9 +191,13 @@ function zonesSection(ctx) {
     : hz.basis === 'settings'
       ? `你的手錶設定：依 ${hz.method_label ?? hz.method}` + [hz.max_hr && `最大心率 ${hz.max_hr}`, hz.resting_hr && `安靜心率 ${hz.resting_hr}`, hz.lthr && `閾值心率 ${hz.lthr}`].filter(Boolean).map((t) => `、${t}`).join('') + ' bpm。'
       : 'Garmin 在你某次跑步時使用的區間（還沒同步到手錶的區間設定，同步後會換成設定值）。';
+  // floors that are not the default 50/60/70/80/90 % of max HR were set by hand
+  const adjusted = hz?.basis === 'settings' && hz.method === 'HR_MAX' && hz.max_hr
+    && hz.zones.some((z, i) => Math.abs(z.low - Math.round(hz.max_hr * (0.5 + 0.1 * i))) > 2);
   return h('section', { class: 'section', id: 'g-zones' },
     h('div', { class: 'section-head' }, h('h2', {}, '心率區間 Z1–Z5（Heart Rate Zones）')),
-    hz ? h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, h('b', {}, '你的區間（bpm）')), zoneBar(hz.zones), h('p', { class: 'note' }, basis)) : null,
+    hz ? h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, h('b', {}, '你的區間（bpm）')), zoneBar(hz.zones), h('p', { class: 'note' }, basis,
+      adjusted ? ' 五區的邊界有手動調整過，所以和下表「預設：最大心率的百分比」換算出來的不一樣；手錶和本站都以你設定的 bpm 為準。' : '')) : null,
     h('div', { class: 'table-wrap' }, h('table', { class: 'zones-table' },
       h('thead', {}, h('tr', {}, h('th', {}, '區間'), h('th', {}, '預設：最大心率的'), hz ? h('th', {}, '你的 bpm') : null, h('th', {}, '感覺'), h('th', {}, '練什麼'))),
       h('tbody', {}, ZONES.map((z, i) => h('tr', {},
