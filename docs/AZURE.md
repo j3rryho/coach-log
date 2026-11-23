@@ -3,9 +3,12 @@
 目標：線上版做到本機版能做的一切（Garmin 登入、同步、分數、LINE 自動通知、AI 解說），先只開放本人。
 多人版（每人資料分開、LINE 綁定、Key Vault）是第二階段，見文末。
 
-網址：<https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>
+網址（已關閉）：<https://coachlog.agreeablesky-2ceee081.southeastasia.azurecontainerapps.io>
 
-> 狀態（10/15 14:40）：**第一階段完成**。容器 v13 在跑（v12 修正練後解說讓活動頁當掉；v13 加唯讀分享連結，有效到 10/22）；GitHub 登入、LINE、Claude 金鑰都設好；**從 Azure 登入 Garmin 成功**（三種登入方式前兩種被 Garmin 回 429，第三種成功）；第一次同步抓到 20 筆活動、9 筆新跑步、10/15–10/21 的 Coach 課表；自動同步已開。
+> **2026-11-23 已關閉並刪除所有 coach-log 的 Azure 資源**（容器、環境、ACR、儲存體）。原因：儲存體的寫入交易費用每天線性上升，11 月快超過資源群組預算（NT$3,500），而同學的資源超過上限後被整個刪除。完整費用分析與下次的做法見 [`AZURE-COST.md`](AZURE-COST.md)。Azure 上的資料已全部合併回本機 `data/real/`。
+> 這份文件留著當「重建步驟」：要重開，照下面的步驟建，但**先讀 AZURE-COST.md**，不要再把 Azure Files 當工作資料夾、每 15 分鐘全部重建。
+
+> 狀態（10/15 14:40，已過時）：**第一階段完成**。容器 v13 在跑（v12 修正練後解說讓活動頁當掉；v13 加唯讀分享連結，有效到 10/22）；GitHub 登入、LINE、Claude 金鑰都設好；**從 Azure 登入 Garmin 成功**（三種登入方式前兩種被 Garmin 回 429，第三種成功）；第一次同步抓到 20 筆活動、9 筆新跑步、10/15–10/21 的 Coach 課表；自動同步已開。
 
 ## 已建立的資源（資源群組 `GAE26528RG`，東南亞／新加坡）
 
